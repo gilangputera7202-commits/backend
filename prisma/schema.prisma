@@ -92,6 +92,7 @@ model User {
   newsArticles     NewsArticle[]
   announcements    Announcement[]
   mediaAssets      MediaAsset[]
+  apiDocDocuments  ApiDocDocument[]
 
   @@index([role, isActive])
   @@map("users")
@@ -155,6 +156,30 @@ model MediaAsset {
   @@index([folder, createdAt])
   @@index([mimeType, createdAt])
   @@map("media_assets")
+}
+
+model ApiDocDocument {
+  id           String   @id @default(cuid())
+  slug         String   @unique @db.VarChar(191)
+  title        String   @db.VarChar(220)
+  tab          String   @default("api") @db.VarChar(40)
+  groupName    String   @default("Dokumen Unggahan") @map("group_name") @db.VarChar(100)
+  summary      String?  @db.VarChar(400)
+  content      String   @db.LongText
+  openapiSpec  Json?    @map("openapi_spec")
+  originalName String   @map("original_name") @db.VarChar(255)
+  mimeType     String   @default("text/markdown") @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int      @default(0) @map("size_bytes")
+  fileUrl      String?  @map("file_url") @db.VarChar(500)
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([tab, groupName, createdAt])
+  @@index([createdAt])
+  @@map("api_doc_documents")
 }
 
 model Announcement {

@@ -212,6 +212,7 @@ Setiap operasi tulis pada `/admin/*` otomatis mengeksekusi `afterWrite`: menghap
 | **Mitra, Testimoni, FAQ** | `GET / POST / PATCH / DELETE /admin/partners`, `/admin/testimonials`, `/admin/faqs` | Partners: Super/Humas/BKK; Testimoni & FAQ: Super/Humas/SPMB |
 | **Kotak Masuk** | `GET /admin/inquiries`, `PATCH /admin/inquiries/:id`, `DELETE /admin/inquiries/:id` | Baca/Update: Semua Role; Hapus: `SUPER_ADMIN` |
 | **Pustaka Media (Drive)** | `POST /admin/media/upload`, `GET /admin/media`, `GET /admin/media/library` (`?q=&folder=&type=&skip=&take=`), `DELETE /admin/media/:id` | Upload/List/Library: Semua Role; Hapus: `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **Dokumentasi `.md` & OpenAPI** | `GET /docs/openapi.json` (`@Public()`), `GET /admin/docs`, `POST /admin/docs/upload` (`.md`/`.json`/`.yaml`), `POST /admin/docs/markdown`, `GET /admin/docs/:id/raw`, `PATCH / DELETE /admin/docs/:id` | OpenAPI JSON: Publik; Upload/Baca: Semua Role; Edit/Hapus: `SUPER_ADMIN`, `HUMAS_EDITOR` |
 | **Pengaturan, Operator & Audit** | `GET /admin/settings`, `PUT /admin/settings/:key`, `GET / POST / PATCH / DELETE /admin/users`, `GET /admin/audit-logs` | Settings GET: Semua Role; PUT Settings: Super/SPMB; Operator CRUD: `SUPER_ADMIN`; Audit Log: Semua Role |
 
 ---
