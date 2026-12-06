@@ -1469,6 +1469,30 @@ async function main() {
   // 11. Extracurriculars
   const ekskuls = [
     {
+      slug: 'pramuka-smk-marhas',
+      title: 'Pramuka SMK Marhas',
+      category: 'Kepanduan & Karakter',
+      schedule: 'Setiap Jumat',
+      coachName: 'Ahmad Fauzi, S.Pd., M.Pd.',
+      description:
+        'Membangun jiwa kepemimpinan, kedisiplinan, kerja sama tim, dan kemandirian di alam terbuka.',
+      achievementsNote: 'Kontingen Aktif Kwarran Margahayu & Perkemahan Penegak',
+      imageUrl: '/images/ekskul/pramuka.webp',
+      sortOrder: 1,
+    },
+    {
+      slug: 'paskibra-satria-marhas',
+      title: 'Paskibra Satria Marhas',
+      category: 'Baris-Berbaris',
+      schedule: 'Setiap Senin & Kamis',
+      coachName: 'Tim Pembina Kesiswaan',
+      description:
+        'Pembinaan baris-berbaris, formasi pengibaran bendera, dan kesiapan kompetisi PBB antar sekolah.',
+      achievementsNote: 'Juara Umum 1 LKBB Pelajar Bandung Raya 2026',
+      imageUrl: '/images/ekskul/paskibra.webp',
+      sortOrder: 2,
+    },
+    {
       slug: 'marhas-coding-game-dev-club',
       title: 'Marhas Coding & Game Dev Club',
       category: 'Teknologi & Sains',
@@ -1478,7 +1502,7 @@ async function main() {
         'Wadah siswa mengasah pemrograman web, UI/UX, pengembangan gim, serta persiapan intensif Lomba Kompetensi Siswa (LKS).',
       achievementsNote: 'Juara 1 LKS Web Technologies Provinsi Jawa Barat 2026',
       imageUrl: '/images/fasilitas-coding.webp',
-      sortOrder: 1,
+      sortOrder: 3,
     },
     {
       slug: 'otomotif-safety-riding',
@@ -1490,29 +1514,6 @@ async function main() {
         'Pelatihan modifikasi ringan, penyetelan mesin kendaraan, dan edukasi berkendara aman bersama mitra otomotif.',
       achievementsNote: 'Juara 1 Skill Contest Otomotif Kab. Bandung',
       imageUrl: '/images/tmo-hero-bg.webp',
-      sortOrder: 2,
-    },
-    {
-      slug: 'pramuka-smk-marhas',
-      title: 'Pramuka SMK Marhas',
-      category: 'Kepanduan & Karakter',
-      schedule: 'Setiap Jumat',
-      coachName: 'Ahmad Fauzi, S.Pd., M.Pd.',
-      description:
-        'Membangun jiwa kepemimpinan, kedisiplinan, kerja sama tim, dan kemandirian di alam terbuka.',
-      imageUrl: '/images/fasilitas-kampus.webp',
-      sortOrder: 3,
-    },
-    {
-      slug: 'paskibra-satria-marhas',
-      title: 'Paskibra Satria Marhas',
-      category: 'Baris-Berbaris',
-      schedule: 'Setiap Senin & Kamis',
-      coachName: 'Tim Pembina Kesiswaan',
-      description:
-        'Pembinaan baris-berbaris, formasi pengibaran bendera, dan kesiapan kompetisi PBB antar sekolah.',
-      achievementsNote: 'Juara Umum 1 LKBB Pelajar Bandung Raya 2026',
-      imageUrl: '/images/hero-marhas-bg.webp',
       sortOrder: 4,
     },
     {
@@ -1524,7 +1525,7 @@ async function main() {
       description:
         'Latihan fisik, strategi permainan tim, serta persiapan turnamen pelajar se-Bandung Raya dan Jawa Barat.',
       achievementsNote: 'Juara 3 Futsal Pelajar SMK Jawa Barat',
-      imageUrl: '/images/bg-mesin.webp',
+      imageUrl: '/images/ekskul/futsal.webp',
       sortOrder: 5,
     },
     {
@@ -1535,8 +1536,33 @@ async function main() {
       coachName: 'Pembina Kerohanian Islam',
       description:
         'Penguatan karakter religius siswa melalui kajian rutin, tadarus pagi, dan seni musik Islami.',
-      imageUrl: '/images/bg-pplg.webp',
+      achievementsNote: 'Penggerak Program Karakter Religius & PHBI Sekolah',
+      imageUrl: '/images/ekskul/rohis.webp',
       sortOrder: 6,
+    },
+    {
+      slug: 'pmr-wira-marhas',
+      title: 'PMR Wira SMK Marhas',
+      category: 'Kemanusiaan & Kesehatan',
+      schedule: 'Setiap Rabu · 15.00 - 17.00 WIB',
+      coachName: 'Tim Pembina UKS & PMR',
+      description:
+        'Palang Merah Remaja tingkat Wira yang membekali siswa kecakapan pertolongan pertama dan kepedulian sosial.',
+      achievementsNote: 'Tim Siaga Medis Utama Kegiatan Sekolah & PMI',
+      imageUrl: '/images/ekskul/pmr.webp',
+      sortOrder: 7,
+    },
+    {
+      slug: 'jurnalistik-desain-kreatif',
+      title: 'Marhas Media & Jurnalistik',
+      category: 'Kreatif & Media',
+      schedule: 'Setiap Kamis · 15.00 - 17.00 WIB',
+      coachName: 'Nadia Putri, M.Kom.',
+      description:
+        'Klub fotografi, videografi, desain grafis, dan penulisan berita kreatif kegiatan siswa SMK Marhas.',
+      achievementsNote: 'Tim Dokumentasi Resmi Marhas Innovation Expo & SPMB',
+      imageUrl: '/images/ekskul/jurnalistik.webp',
+      sortOrder: 8,
     },
   ];
 
