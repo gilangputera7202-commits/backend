@@ -1,260 +1,274 @@
-# SMK Marhas Margahayu - Backend API Documentation
+<div align="center">
 
-Layanan REST API resmi **SMK Marhas Margahayu Bandung** dibangun menggunakan **NestJS 11**, **TypeScript**, **Prisma ORM 6.6.0**, dan **MySQL 8.0**. Layanan ini melayani portal publik Next.js serta seluruh modul CMS pada panel admin.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../frontend/public/images/brand-marhas-white.png" />
+  <source media="(prefers-color-scheme: light)" srcset="../frontend/public/images/brand-marhas-dark.png" />
+  <img src="../frontend/public/images/brand-marhas-dark.png" alt="SMK Marhas Margahayu - Backend API" width="400" />
+</picture>
 
-- **Base URL Lokal**: `http://localhost:4000/api/v1`
-- **Global API Prefix**: `api/v1` (dikonfigurasi melalui env `API_PREFIX`, default `api/v1`)
-- **Healthcheck Endpoint**: `GET /api/v1/health`
+<h3>Backend REST API, Authentication, Media Pipeline &amp; MySQL Engine (NestJS 11 + Prisma 6)</h3>
 
----
+<p>
+  <a href="../README.md">Monorepo Root</a> &middot;
+  <a href="#arsitektur--lifecycle-request">Arsitektur</a> &middot;
+  <a href="#keamanan-autentikasi--error-handling">Keamanan &amp; Error Format</a> &middot;
+  <a href="#skema-database-21-model-prisma">Database (21 Model)</a> &middot;
+  <a href="#api-reference-lengkap">API Reference</a> &middot;
+  <a href="#deployment-backup--troubleshooting">Deploy &amp; Backup</a>
+</p>
 
-## Daftar Isi
+<p>
+  <img src="https://img.shields.io/badge/NestJS-11.0-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS 11" />
+  <img src="https://img.shields.io/badge/Prisma-6.6.0-2D3748?style=for-the-badge&logo=prisma&logoColor=white" alt="Prisma 6.6.0" />
+  <img src="https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL 8.0" />
+  <img src="https://img.shields.io/badge/Argon2id-v0.45-0f6e47?style=for-the-badge" alt="Argon2id" />
+  <img src="https://img.shields.io/badge/Sharp-Auto_WebP-99CC00?style=for-the-badge&logo=sharp&logoColor=black" alt="Sharp WebP" />
+  <img src="https://img.shields.io/badge/Helmet-8.3.0-111315?style=for-the-badge" alt="Helmet 8.3" />
+</p>
 
-1. [Arsitektur & Keamanan](#1-arsitektur--keamanan)
-2. [Peran Pengguna & Hak Akses (RBAC)](#2-peran-pengguna--hak-akses-rbac)
-3. [Variabel Environment (.env)](#3-variabel-environment-env)
-4. [Format Respons & Penanganan Error](#4-format-respons--penanganan-error)
-5. [Referensi Lengkap Endpoint API](#5-referensi-lengkap-endpoint-api)
-6. [Upload Media & Penyimpanan](#6-upload-media--penyimpanan)
-7. [Database, Migrasi, Indexing & Seeding](#7-database-migrasi-indexing--seeding)
-8. [Perintah Menjalankan & Troubleshooting](#8-perintah-menjalankan--troubleshooting)
-
----
-
-## 1. Arsitektur & Keamanan
-
-Setiap request yang masuk ke backend melewati pipeline pengamanan berlapis di `src/main.ts` dan `src/app.module.ts`:
-
-- **Helmet Security Headers**: Aktif dengan `crossOriginResourcePolicy: cross-origin` agar aset gambar `/uploads/*` tetap dapat dimuat oleh frontend dari origin terpisah.
-- **CORS Strict Whitelist**: Hanya mengizinkan origin yang tercantum di `CORS_ORIGINS` dengan dukungan `credentials: true` untuk refresh cookie admin.
-- **Global ValidationPipe**: Mengaktifkan `whitelist: true`, `forbidNonWhitelisted: true`, dan `transform: true` untuk menolak field asing yang tidak terdaftar di DTO.
-- **Global Rate Limiting (`ThrottlerGuard`)**: Batas default `120 request / 60 detik`, serta batas khusus lebih ketat pada endpoint sensitif (`login`, `refresh`, `search`, `apply`, `track`, `inquiries`).
-- **Hashing Kata Sandi (`Argon2`)**: Seluruh kata sandi admin disimpan menggunakan `argon2`.
-- **Dual-Token JWT + Session Tracking**:
-  - `accessToken` dikirim di body login/refresh untuk header `Authorization: Bearer <token>`.
-  - `refreshToken` disimpan di tabel `admin_sessions` (hanya hash yang tersimpan) dan dikirim lewat cookie `httpOnly` bernama `marhas_rt` (`SameSite=None; Secure` saat `NODE_ENV=production`, `SameSite=Lax` di development).
-- **HTML Allowlist Sanitization**: Seluruh konten rich HTML berita & pengumuman disaring memakai `sanitizeRichHtml` dan `sanitizePlainText` di `src/common/utils/sanitize.util.ts`.
+</div>
 
 ---
 
-## 2. Peran Pengguna & Hak Akses (RBAC)
-
-Endpoint `/admin/*` diproteksi oleh `JwtAuthGuard` dan `RolesGuard` secara global (kecuali yang bertanda `@Public()`).
-
-| Role | Hak Akses Modul |
-| :--- | :--- |
-| `SUPER_ADMIN` | Akses penuh ke seluruh modul CMS, pengaturan sekolah, manajemen akun operator, dan penghapusan media |
-| `HUMAS_EDITOR` | Berita, Pengumuman, Prestasi, Jurusan & Karya Siswa, Guru & Staf, Fasilitas, Ekskul, Galeri, Testimoni, Mitra, FAQ, Kotak Masuk, Pustaka Media (termasuk hapus) |
-| `BKK_OFFICER` | Pengumuman, Bursa Kerja Khusus (Lowongan BKK), Verifikasi & Pengelolaan Pelamar BKK, Mitra Industri, Unggah Media |
-| `SPMB_PANITIA` | Pengumuman, FAQ, Kotak Masuk Publik, Pembaruan Pengaturan Sekolah/SPMB (`PUT /admin/settings/:key`), Unggah Media |
-
-*Catatan: Semua operator yang terautentikasi dapat mengakses `GET /admin/dashboard/stats`, `GET /admin/settings`, `GET /admin/audit-logs`, `GET /admin/media`, dan `GET /admin/media/library`.*
+Layanan API utama **SMK Marhas Margahayu** yang dibangun di atas **NestJS `11`**, **Prisma ORM `6.6.0`**, **MySQL `8.0`**, **Argon2id**, dan **Sharp `0.35.6`**. Menyediakan API publik berperforma tinggi ber-cache `60 detik`, autentikasi JWT dual-token dengan manajemen sesi perangkat, CMS admin terproteksi RBAC 4 role, audit trail komprehensif, serta mesin pemrosesan media aman berbasis *magic byte*.
 
 ---
 
-## 3. Variabel Environment (.env)
+## Arsitektur & Lifecycle Request
 
-Lihat template lengkap pada [backend/.env.example](.env.example).
+```mermaid
+flowchart TB
+  REQ[HTTP Request /api/v1/*] --> HELMET[Helmet + CookieParser + CORS Origins]
+  HELMET --> THROTTLE[ThrottlerGuard: Global 120 req/60s]
+  THROTTLE --> AUTH[JwtAuthGuard: Bearer Token kecuali @Public]
+  AUTH --> ROLES[RolesGuard: Cek @Roles vs SUPER_ADMIN bypass]
+  ROLES --> PIPE[ValidationPipe: whitelist + forbidNonWhitelisted + transform]
+  PIPE --> CTRL[Controller & Service + Sanitasi HTML/Teks]
+  CTRL -->|Sukses| RESP[ResponseInterceptor -> success: true, data, timestamp]
+  CTRL -->|Error| ERR[AllExceptionsFilter -> userMessage + errorCode + requestId + technicalMessage]
+```
 
-| Variabel | Wajib | Default / Contoh | Keterangan |
-| :--- | :---: | :--- | :--- |
-| `NODE_ENV` | Ya | `production` | Mengatur mode keamanan cookie (`Secure; SameSite=None` di production) |
-| `PORT` | Tidak | `4000` | Port HTTP server (otomatis di-inject Railway di production) |
-| `API_PREFIX` | Tidak | `api/v1` | Prefix rute REST API |
-| `DATABASE_URL` | Ya | `mysql://user:pass@host:3306/db` | Connection string MySQL 8.0 (divalidasi harus diawali `mysql://`) |
-| `JWT_ACCESS_SECRET` | Ya | minimal 32 karakter | Kunci penandatangan Access JWT |
-| `JWT_REFRESH_SECRET` | Ya | minimal 32 karakter (harus beda) | Kunci penandatangan Refresh JWT |
-| `JWT_ACCESS_EXPIRES_IN` | Tidak | `20m` | Masa berlaku Access Token |
-| `JWT_REFRESH_EXPIRES_DAYS` | Tidak | `7` | Masa berlaku Refresh Cookie & sesi database (hari) |
-| `CORS_ORIGINS` | Ya (prod) | `https://frontend.up.railway.app` | Daftar origin frontend dipisah koma |
-| `UPLOAD_DIR` | Tidak | `./storage/uploads` | Folder penyimpanan file; di Railway set ke `/app/storage/uploads` |
-| `MAX_IMAGE_SIZE_MB` | Tidak | `5` | Batas maksimum upload gambar (MB) |
-| `MAX_DOC_SIZE_MB` | Tidak | `10` | Batas maksimum upload PDF (MB) |
-| `PUBLIC_BACKEND_URL` | Ya | `https://backend.up.railway.app` | URL publik backend untuk membentuk `fullUrl` upload |
-| `INITIAL_ADMIN_EMAIL` | Seed | `admin@smkmarhas.sch.id` | Email Super Admin awal saat `prisma db seed` |
-| `INITIAL_ADMIN_PASSWORD` | Seed | minimal 8 karakter kuat | Password Super Admin awal saat `prisma db seed` |
-| `INITIAL_ADMIN_NAME` | Seed | `Super Admin SMK Marhas` | Nama tampilan Super Admin awal |
+### Konfigurasi Bootstrap (`src/main.ts` & `src/app.module.ts`)
+- **Proxy Trust**: `app.set('trust proxy', 1)` agar rate limiter & logging IP membaca IP klien asli di balik Railway proxy atau Nginx VPS.
+- **Helmet**: Mengaktifkan `crossOriginResourcePolicy: { policy: 'cross-origin' }` agar gambar `/uploads/*` dapat dimuat frontend pada origin berbeda.
+- **CORS Strict**: Hanya mengizinkan origin pada env `CORS_ORIGINS` (`credentials: true`, metode `GET,POST,PUT,PATCH,DELETE,OPTIONS`).
+- **Static Media Serving**: Melayani `UPLOAD_DIR` di prefix `/uploads/` dengan `maxAge: '365d'` dan `immutable: true`.
+- **Global Prefix & Binding**: Seluruh API berawalan `/api/v1` (env `API_PREFIX`) dan mendengarkan pada host `0.0.0.0` (wajib untuk container Railway/Docker).
 
 ---
 
-## 4. Format Respons & Penanganan Error
+## Keamanan, Autentikasi & Error Handling
 
-### Respons Sukses (`ResponseTransformInterceptor`)
-Seluruh respons sukses dibungkus otomatis ke dalam envelope seragam:
+### 1. Kebijakan Password & Lockout (`AuthService`)
+| Parameter | Nilai Terimplementasi | Keterangan |
+| :--- | :--- | :--- |
+| **Algoritma Hash** | `argon2id` | `memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`. Digunakan untuk password user dan hash token refresh di `AdminSession`. |
+| **Access Token JWT** | `20m` (default) | Disertakan via header `Authorization: Bearer <token>`. Payload berisi `sub`, `email`, `role`. |
+| **Refresh Token Cookie** | `marhas_rt` (masa berlaku `7 hari`) | `httpOnly: true`, path `/`. Saat `NODE_ENV=production`: `secure: true` dan `sameSite: 'none'`; di dev lokal `sameSite: 'lax'`. |
+| **Brute-Force Lockout** | Maks **5 percobaan gagal** -> kunci **15 menit** | Mengisi kolom `failedLoginCount` & `lockedUntil` pada `User`, sekaligus mencatat `AUTH_LOGIN_FAILED` ke `AuditLog`. |
+| **Ganti Password** | `ChangePasswordDto` | Minimal **8** karakter, maksimal **128** karakter; memverifikasi kata sandi lama terlebih dahulu. |
 
+### 2. Matriks Role (`RolesGuard`)
+- **`SUPER_ADMIN`**: Otomatis lolos pengecekan `@Roles(...)` untuk seluruh endpoint sensitif (kelola user/operator, audit log, hapus permanen, pengaturan).
+- **`HUMAS_EDITOR`**: Konten publikasi (berita, pengumuman, prestasi, program/karya, guru/staf, fasilitas, ekskul, galeri, testimoni, FAQ) serta hak hapus aset media (`DELETE /admin/media/:id`).
+- **`BKK_OFFICER`**: Pengumuman, lowongan BKK, pipeline lamaran BKK, mitra industri, interaksi kontak, dan unggah media.
+- **`SPMB_PANITIA`**: Pengumuman SPMB, interaksi kontak/FAQ, pembaruan pengaturan sekolah (`PUT /admin/settings/:key`), dan unggah media.
+
+### 3. Format Respons Standar & Dual-Audience Error (`AllExceptionsFilter`)
+
+**Respons Sukses (`ResponseInterceptor`):**
 ```json
 {
   "success": true,
   "data": {},
-  "timestamp": "2026-12-06T09:30:00.000Z"
+  "timestamp": "2026-12-06T10:00:00.000Z"
 }
 ```
 
-### Respons Error Terstruktur (`AllExceptionsFilter`)
-Backend mengembalikan format error ganda agar **pengguna akhir menerima pesan ramah**, sementara **teknisi/operator mendapat detail pelacakan lengkap**:
-
+**Respons Error Terstruktur (`AllExceptionsFilter`):**
 ```json
 {
   "success": false,
   "statusCode": 400,
   "errorCode": "VALIDATION_ERROR",
-  "requestId": "ERR-5214A5FC",
-  "message": "Nama depan minimal 2 karakter.",
-  "userMessage": "Nama depan minimal 2 karakter.",
-  "technicalMessage": "Validation failed (3 field error)",
-  "errors": [
-    "Nama depan minimal 2 karakter.",
-    "Alamat email tidak valid."
-  ],
-  "details": {
-    "validationErrors": ["..."]
-  },
-  "path": "/api/v1/public/inquiries",
-  "timestamp": "2026-12-06T09:30:00.000Z"
+  "requestId": "ERR-A1B2C3D4",
+  "message": "Judul minimal terdiri dari 5 karakter.",
+  "userMessage": "Judul minimal terdiri dari 5 karakter.",
+  "technicalMessage": "Validation failed (1 field error)",
+  "errors": ["Judul minimal terdiri dari 5 karakter."],
+  "details": { "validationErrors": ["title must be longer than or equal to 5 characters"] },
+  "path": "/api/v1/admin/news",
+  "timestamp": "2026-12-06T10:00:00.000Z"
 }
 ```
 
-| `errorCode` | HTTP | Arti & Penanganan |
-| :--- | :---: | :--- |
-| `VALIDATION_ERROR` | `400` | Input form/DTO atau berkas gambar tidak valid |
-| `FOREIGN_KEY_CONSTRAINT` | `400` | Relasi ID induk (`programId`, `jobId`, dll.) tidak valid atau masih dipakai |
-| `VALUE_TOO_LONG` | `400` | Panjang teks melebihi kapasitas kolom database |
-| `AUTH_UNAUTHORIZED` | `401` | Token tidak ada, kedaluwarsa, atau email/password salah |
-| `AUTH_FORBIDDEN` | `403` | Role akun tidak diizinkan mengakses endpoint terkait |
-| `RESOURCE_NOT_FOUND` / `RECORD_NOT_FOUND` | `404` | Endpoint atau ID data tidak ditemukan di database |
-| `UNIQUE_CONSTRAINT` | `409` | Duplikasi data unik (misal slug atau email sudah terdaftar) |
-| `PAYLOAD_TOO_LARGE` | `413` | Ukuran berkas melebihi limit server (`LIMIT_FILE_SIZE`) |
-| `RATE_LIMIT_EXCEEDED` | `429` | Melebihi batas permintaan per menit (`ThrottlerGuard`) |
-| `INTERNAL_SERVER_ERROR` | `500` | Gangguan internal; cocokkan `requestId` (`ERR-XXXX`) di log server |
+| `errorCode` | HTTP | Kondisi Pemicu | Pesan Pengguna (`userMessage`) |
+| :--- | :--- | :--- | :--- |
+| `VALIDATION_ERROR` | `400` | Input gagal DTO `ValidationPipe` / field asing (`forbidNonWhitelisted`) | Diterjemahkan ke bahasa Indonesia per nama kolom (misal `Judul wajib diisi.`). |
+| `UNIQUE_CONSTRAINT` | `409` | Prisma `P2002` (slug/email/kode duplikat) | `"Data dengan identitas atau slug yang sama sudah terdaftar di sistem."` |
+| `FOREIGN_KEY_CONSTRAINT` | `400` | Prisma `P2003` (relasi ID tidak ditemukan/dipakai) | `"Referensi data terkait tidak ditemukan atau masih digunakan oleh data lain."` |
+| `RECORD_NOT_FOUND` / `RESOURCE_NOT_FOUND` | `404` | Prisma `P2025` atau `NotFoundException` | `"Data yang diminta tidak ditemukan atau sudah dihapus."` |
+| `VALUE_TOO_LONG` | `400` | Prisma `P2000` melebihi panjang `VarChar` | `"Teks pada salah satu kolom terlalu panjang melebihi kapasitas."` |
+| `RATE_LIMIT_EXCEEDED` | `429` | Melebihi kuota `@Throttle` atau global 120 req/60s | `"Terlalu banyak percobaan dalam waktu singkat. Mohon tunggu 1 menit lalu coba lagi."` |
+| `PAYLOAD_TOO_LARGE` | `413` | File upload melewati batas Multer `10 MB` (`LIMIT_FILE_SIZE`) | `"Ukuran berkas yang dikirim melebihi batas maksimal server."` |
+| `AUTH_UNAUTHORIZED` | `401` | Token JWT hilang/kedaluwarsa atau cookie refresh tidak valid | `"Sesi masuk Anda telah berakhir atau belum terautentikasi. Silakan masuk kembali."` |
+| `AUTH_FORBIDDEN` | `403` | Role akun tidak memiliki izin endpoint (`RolesGuard`) | `"Akun Anda tidak memiliki izin untuk melakukan tindakan ini."` |
+| `INTERNAL_SERVER_ERROR` | `500` | Kesalahan tak terduga (stack dicatat bersama `requestId`) | `"Terjadi kendala pada server kami. Silakan coba beberapa saat lagi."` |
+
+### 4. Pipeline Media Upload Aman (`MediaService`)
+1. **Pemeriksaan Biner Nyata (*Magic Bytes*)**: Tidak mengandalkan ekstensi nama file. Hanya mengizinkan `JPEG` (`FF D8 FF`), `PNG` (`89 50 4E 47`), `WebP` (`RIFF....WEBP`), dan `PDF` (`%PDF-`).
+2. **Batas Ukuran**: Ceiling Multer `10 MB`; validasi dinamis `MAX_IMAGE_SIZE_MB` (default `5 MB`) dan `MAX_DOC_SIZE_MB` (default `10 MB`).
+3. **Pemrosesan Otomatis**: Seluruh gambar diputar sesuai EXIF (`rotate()`), diperkecil proporsional maksimal lebar **`1920px`** tanpa membesarkan gambar kecil (`withoutEnlargement: true`), lalu dikonversi ke **`WebP` kualitas `84`** menggunakan `sharp`.
+4. **Penyimpanan Terorganisir**: Disimpan di `UPLOAD_DIR/YYYY/MM/<uuid>.webp|pdf`, direkam ke model `MediaAsset` lengkap dengan dimensi `width` x `height`, `sizeBytes`, `folder` tersanitasi (`[a-z0-9-_]`), dan log audit `MEDIA_UPLOAD`.
 
 ---
 
-## 5. Referensi Lengkap Endpoint API
+## Skema Database (21 Model Prisma)
 
-Semua path di bawah diawali prefix `/api/v1`.
+Seluruh skema berada pada `backend/prisma/schema.prisma` menggunakan provider `mysql`:
 
-### A. Kesehatan Sistem (`Health`)
-| Method | Endpoint | Auth | Keterangan |
-| :---: | :--- | :--- | :--- |
-| `GET` | `/health` | Publik | Cek status layanan & eksekusi query `SELECT 1` ke MySQL |
+| Kelompok | Model Prisma (Nama Tabel) | Keterangan & Indeks Utama |
+| :--- | :--- | :--- |
+| **Auth & Audit** | `User` (`users`), `AdminSession` (`admin_sessions`), `AuditLog` (`audit_logs`) | Akun operator + lockout, hash sesi refresh (`[userId, expiresAt]`, `[revokedAt, expiresAt]`, `[refreshTokenHash]`), histori aksi (`[createdAt]`, `[entity, createdAt]`, `[userId, createdAt]`). |
+| **Aset Drive** | `MediaAsset` (`media_assets`) | Katalog gambar WebP & PDF beserta dimensi dan pengunggah (`[createdAt]`, `[folder, createdAt]`, `[mimeType, createdAt]`). |
+| **Publikasi** | `Announcement` (`announcements`), `NewsArticle` (`news_articles`), `Achievement` (`achievements`) | Pengumuman ber-pin & kadaluwarsa (`[status, isPinned, publishedAt]`, `[status, expiresAt, publishedAt]`), berita (`[status, publishedAt]`, `[status, isFeatured, publishedAt]`), prestasi (`[status, year, level]`). |
+| **Akademik & Karya** | `Program` (`programs`), `ProgramProject` (`program_projects`) | Profil jurusan `PPLG` & `TEKNIK_MESIN` (`[isActive, sortOrder]`) dan relasi karya siswa (`[programId, sortOrder]`). |
+| **Bursa Kerja (BKK)** | `IndustryPartner` (`industry_partners`), `BkkJob` (`bkk_jobs`), `BkkApplication` (`bkk_applications`) | Mitra DUDI (`[isFeatured, sortOrder]`), lowongan (`[status, createdAt]`, `[status, major, jobType]`), lamaran ber-`trackingCode` (`[jobId, status]`, `[status, createdAt]`). |
+| **Profil Sekolah** | `TeacherStaff` (`teachers_staff`), `Facility` (`facilities`), `Extracurricular` (`extracurriculars`), `GalleryItem` (`gallery_items`) | Hierarki organisasi self-relation `OrgHierarchy` (`[isActive, orgTier, sortOrder]`, `[reportsToId]`), sarana `KAMPUS_1`/`2`, ekskul, galeri foto/video. |
+| **Layanan & Metrik** | `Testimonial` (`testimonials`), `Faq` (`faqs`), `ContactInquiry` (`contact_inquiries`), `SchoolSetting` (`school_settings`), `AnalyticsEventDaily` (`analytics_events_daily`) | Testimoni, FAQ, kotak masuk, setting JSON (`general_info`, `contact_info`, `spmb_config`, `hero_stats`, `home_stats`), dan agregat kunjungan harian unik per `(eventDate, metricKey)`. |
 
-### B. Autentikasi & Sesi (`Auth`)
-| Method | Endpoint | Auth | Rate Limit | Keterangan |
-| :---: | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/login` | Publik | 8 / mnt | Masuk admin, set cookie `marhas_rt`, return `accessToken` + profil |
-| `POST` | `/auth/refresh` | Publik | 20 / mnt | Rotasi token baru memakai cookie `marhas_rt` atau body `refreshToken` |
-| `POST` | `/auth/logout` | Publik | Default | Menghapus sesi di DB dan membersihkan cookie `marhas_rt` |
-| `GET` | `/auth/me` | Bearer | Default | Mengambil profil operator yang sedang aktif |
-| `PATCH` | `/auth/password` | Bearer | Default | Mengganti kata sandi operator (memerlukan kata sandi lama) |
-| `GET` | `/auth/sessions` | Bearer | Default | Melihat daftar sesi perangkat aktif milik akun saat ini |
-| `DELETE` | `/auth/sessions/:id` | Bearer | Default | Mencabut sesi perangkat tertentu secara jarak jauh |
+<details>
+<summary><strong>Daftar 13 Enum Prisma &amp; 7 Migrasi Produksi</strong></summary>
 
-### C. Portal Publik (`Public` - Tanpa Token, Ter-Cache)
-| Method | Endpoint | Query / Body Utama | Keterangan |
-| :---: | :--- | :--- | :--- |
-| `GET` | `/public/home` | - | Agregasi data beranda (settings, highlight, berita, pengumuman, mitra, dll.) |
-| `GET` | `/public/settings` | - | Konfigurasi publik sekolah (identitas, kontak, SPMB, statistik) |
-| `GET` | `/public/sitemap-data` | - | Daftar slug dinamis (`news`, `announcements`, `achievements`, `jobs`) |
-| `GET` | `/public/search` | `?q=...` | Pencarian global lintas modul (rate limit `30 / mnt`) |
-| `POST` | `/public/analytics/hit` | `{ metricKey }` | Pencatat hit analitik harian (`45 / mnt`) |
-| `GET` | `/public/announcements` | `?category=&q=` | Daftar pengumuman resmi berstatus `PUBLISHED` |
-| `GET` | `/public/announcements/:slug` | - | Detail pengumuman berdasarkan slug |
-| `GET` | `/public/achievements` | `?level=&year=&programSlug=&q=` | Daftar prestasi siswa & kejuaraan |
-| `GET` | `/public/achievements/:slug` | - | Detail prestasi |
-| `GET` | `/public/news` | `?category=&sort=&q=` | Daftar artikel berita sekolah |
-| `GET` | `/public/news/:slug` | - | Detail artikel berita + increment views |
-| `GET` | `/public/programs` | - | Program keahlian aktif (`PPLG`, `Teknik Mesin`) |
-| `GET` | `/public/programs/:slug` | - | Detail kompetensi, prospek karier, alat, & karya siswa per jurusan |
-| `GET` | `/public/bkk-jobs` | `?major=&jobType=&cityTag=&q=` | Lowongan aktif Bursa Kerja Khusus (`OPEN`) |
-| `GET` | `/public/bkk-jobs/:slug` | - | Detail lowongan BKK |
-| `POST` | `/public/bkk-jobs/:slugOrId/apply` | `multipart/form-data` + `cvFile` (PDF maks. 3 MB) | Kirim lamaran alumni + generate tracking code `MRH-BKK-...` (`6 / mnt`) |
-| `GET` | `/public/bkk-applications/track` | `?code=&whatsapp=` | Lacak status seleksi pelamar (`15 / mnt`) |
-| `GET` | `/public/teachers` | - | Direktori guru, manajemen, & struktur organisasi aktif |
-| `GET` | `/public/teachers/:slug` | - | Profil detail guru/staf, biodata standar, & kutipan motivasi |
-| `GET` | `/public/facilities` | `?category=` | Sarana & prasarana Kampus 1 & Kampus 2 |
-| `GET` | `/public/extracurriculars` | - | Daftar ekstrakurikuler aktif |
-| `GET` | `/public/galleries` | `?category=` | Galeri foto & dokumentasi video |
-| `GET` | `/public/testimonials` | - | Testimoni alumni & mitra |
-| `GET` | `/public/partners` | - | Daftar mitra industri |
-| `GET` | `/public/faqs` | - | Pertanyaan umum SPMB & sekolah |
-| `POST` | `/public/inquiries` | JSON (`firstName`, `email`, `message`, ...) | Kirim pesan dari halaman Kontak (`6 / mnt`) |
+**Enums:** `AdminRole`, `PublishStatus`, `AnnouncementCategory`, `AnnouncementPriority`, `AchievementLevel`, `JobMajor`, `JobType`, `JobStatus`, `ApplicationStatus`, `InquiryStatus`, `gallery_items_media_type`, `facilities_campus`, `extracurriculars_status`.
 
-### D. Panel Admin CMS & Pustaka Media (`Admin` - Wajib Bearer JWT)
-Seluruh endpoint di bawah berada pada prefix `/api/v1/admin` dan mengikuti matriks RBAC:
+**Riwayat 7 Migrasi (`backend/prisma/migrations/`):**
+1. `20261129175328_init_smk_marhas`
+2. `20261204132400_phase2_zero_gap_upgrades`
+3. `20261204150000_phase3_visual_overhaul`
+4. `20261205003000_facility_campus_and_gallery_video`
+5. `20261206101000_teacher_hierarchy_biodata`
+6. `20261206124500_announcement_image_url`
+7. `20261206142000_performance_indexes`
 
-- **Dashboard & Sistem**:
-  - `GET /admin/dashboard/stats` -> KPI terhitung langsung dari DB, `moduleReadiness` (4 segmen kesiapan modul), `dailyAnalytics` 7 hari, antrean terbaru, & audit log.
-  - `GET /admin/settings` & `PUT /admin/settings/:key` -> Konfigurasi sekolah & SPMB.
-  - `GET /admin/audit-logs?limit=60` -> Jejak aktivitas operator.
-  - `GET|POST|PATCH|DELETE /admin/users` (`SUPER_ADMIN`) -> Manajemen akun operator.
-- **Pustaka Media (`/admin/media`)**:
-  - `POST /admin/media/upload` -> Upload file (`multipart/form-data`: `file`, `folder`), validasi magic bytes, konversi gambar ke WebP, return `{ ...asset, fullUrl }`.
-  - `GET /admin/media?folder=&limit=40` -> Daftar cepat media untuk modal pemilih berkas.
-  - `GET /admin/media/library?q=&folder=&type=all|image|pdf&skip=0&take=30` -> Endpoint Google Drive Pustaka Media (terpaginasi, search, filter tipe/folder, ringkasan ukuran total).
-  - `DELETE /admin/media/:id` (`SUPER_ADMIN`, `HUMAS_EDITOR`) -> Hapus file fisik & metadata database.
-- **Modul Konten CRUD (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`)**:
-  - `/admin/announcements` (`ALL_ROLES`)
-  - `/admin/achievements` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/news` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/programs` (`GET`, `PATCH /:id`) & `/admin/program-projects` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/bkk-jobs` (`SUPER_ADMIN`, `BKK_OFFICER`)
-  - `/admin/bkk-applications` (`GET`, `PATCH /:id`, `DELETE /:id` - `SUPER_ADMIN`, `BKK_OFFICER`)
-  - `/admin/teachers` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/facilities` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/extracurriculars` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/galleries` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/testimonials` (`SUPER_ADMIN`, `HUMAS_EDITOR`)
-  - `/admin/partners` (`SUPER_ADMIN`, `HUMAS_EDITOR`, `BKK_OFFICER`)
-  - `/admin/faqs` (`SUPER_ADMIN`, `HUMAS_EDITOR`, `SPMB_PANITIA`)
-  - `/admin/inquiries` (`GET`, `PATCH /:id`, `DELETE /:id` - `SUPER_ADMIN`, `HUMAS_EDITOR`, `SPMB_PANITIA`)
+</details>
 
 ---
 
-## 6. Upload Media & Penyimpanan
+## API Reference Lengkap
 
-1. File divalidasi berdasarkan **magic bytes** asli (bukan hanya ekstensi):
-   - Gambar: `JPEG` (`FF D8 FF`), `PNG` (`89 50 4E 47`), `WebP` (`RIFF....WEBP`) -> otomatis diputar sesuai EXIF, di-resize maks lebar `1920px`, dan dikonversi ke WebP (`quality: 84`) menggunakan `sharp`.
-   - Dokumen: `PDF` (`%PDF-`).
-2. Berkas disimpan pada struktur `<UPLOAD_DIR>/<tahun>/<bulan>/<uuid>.(webp|pdf)` dan disajikan publik pada route statis `/uploads/*`.
-3. Di **Railway**, wajib memasang **Volume** di `/app/storage/uploads` dan menyamakan `UPLOAD_DIR=/app/storage/uploads` agar berkas unggahan permanen antar deployment.
+Base prefix default: `/api/v1`. Semua endpoint kecuali `@Public()` wajib menyertakan `Authorization: Bearer <accessToken>`.
+
+### 1. Health & Auth Endpoints
+
+| Method | Path | Rate Limit / Auth | Fungsi |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/health` | `@Public()` | Menjalankan `SELECT 1` MySQL dan mengembalikan status `{ status: 'healthy', database: 'mysql-connected', uptimeSeconds, service }`. |
+| `POST` | `/api/v1/auth/login` | `@Public()`, `8/60s` | Login email + password. Mengembalikan `accessToken` + data `user` serta menyetel cookie `marhas_rt`. |
+| `POST` | `/api/v1/auth/refresh` | `@Public()`, `20/60s` | Memutar refresh token dari cookie `marhas_rt` atau body `refreshToken` menjadi pasangan token baru. |
+| `POST` | `/api/v1/auth/logout` | `@Public()` | Mencabut sesi `marhas_rt` saat ini dan menghapus cookie dari browser. |
+| `GET` | `/api/v1/auth/me` | JWT Required | Profil pengguna admin yang sedang login. |
+| `PATCH` | `/api/v1/auth/password` | JWT Required | Ganti kata sandi akun aktif (`newPassword` 8-128 karakter). |
+| `GET` | `/api/v1/auth/sessions` | JWT Required | Daftar sesi perangkat yang masih aktif milik akun saat ini (`isCurrent` flag). |
+| `DELETE` | `/api/v1/auth/sessions/:id` | JWT Required | Cabut sesi perangkat tertentu dari jarak jauh. |
+
+### 2. Public Endpoints (`@Public()`, Prefix `/api/v1/public`)
+
+| Method | Path | Limit / Cache | Deskripsi |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/public/home` | Cache `60s` | Payload agregat beranda: settings, highlight jurusan, pengumuman, prestasi, berita, fasilitas, galeri, mitra, testimoni, FAQ. |
+| `GET` | `/public/settings` | Publik | Peta key-value `school_settings` untuk layout, kontak, dan portal SPMB. |
+| `GET` | `/public/sitemap-data` | Publik | Daftar slug berita, pengumuman, prestasi, lowongan, guru, dan jurusan untuk `sitemap.xml`. |
+| `GET` | `/public/search` | `30/60s` | Pencarian lintas berita, pengumuman, prestasi, program, lowongan BKK, dan guru (`?q=...`). |
+| `POST` | `/public/analytics/hit` | `45/60s` | Menambah counter harian (`page_views`, `news_reads`, `bkk_views`, `spmb_clicks`). |
+| `GET` | `/public/announcements` & `/:slugOrId` | Publik | Daftar & detail pengumuman `PUBLISHED` yang belum kedaluwarsa (`?category=&limit=`). |
+| `GET` | `/public/achievements` & `/:slugOrId` | Publik | Daftar & detail prestasi `PUBLISHED` (`?level=&year=&programCode=&limit=`). |
+| `GET` | `/public/news` & `/:slugOrId` | Publik | Daftar & detail berita `PUBLISHED` + otomatis menambah `viewsCount`. |
+| `GET` | `/public/programs` & `/:slug` | Publik | Daftar & detail jurusan (`pplg`, `teknik-mesin`) beserta `projects`. |
+| `GET` | `/public/bkk-jobs` & `/:slugOrId` | Publik | Daftar & detail lowongan BKK (`?major=&jobType=&status=&q=`). |
+| `POST` | `/public/bkk-jobs/:slugOrId/apply` | `6/60s` | Mengirim lamaran BKK (`multipart/form-data`, CV PDF maks `3 MB` diverifikasi `%PDF-`, plus honeypot `website`). |
+| `GET` | `/public/bkk-applications/track` | `15/60s` | Lacak status lamaran menggunakan `?code=<trackingCode>&whatsapp=...`. |
+| `GET` | `/public/teachers` & `/:slugOrId` | Publik | Daftar guru aktif, struktur hierarki pimpinan, serta detail biodata staf. |
+| `GET` | `/public/facilities` | Publik | Sarana sekolah (`?campus=KAMPUS_1|KAMPUS_2`). |
+| `GET` | `/public/extracurriculars` | Publik | Ekstrakurikuler `PUBLISHED` aktif. |
+| `GET` | `/public/galleries` | Publik | Galeri foto/video (`?category=&mediaType=PHOTO|VIDEO`). |
+| `GET` | `/public/testimonials`, `/partners`, `/faqs` | Publik | Testimoni, logo mitra industri, dan FAQ aktif. |
+| `POST` | `/public/inquiries` | `6/60s` | Mengirim pesan dari halaman `/kontak` (dengan proteksi honeypot `website`). |
+
+### 3. Admin CMS & Media Drive Endpoints (`/api/v1/admin/*`)
+
+Setiap operasi tulis pada `/admin/*` otomatis mengeksekusi `afterWrite`: menghapus cache publik (`cache.invalidateAllPublic()`) dan mencatat aktivitas ke tabel `AuditLog`.
+
+| Modul | Endpoints | Role Diizinkan |
+| :--- | :--- | :--- |
+| **Dashboard Stats** | `GET /admin/dashboard/stats` | Semua Role (`kpis`, `moduleReadiness`, `dailyAnalytics`, `recent*`) |
+| **Pengumuman** | `GET / POST /admin/announcements`, `PATCH / DELETE /admin/announcements/:id` | Semua Role (Hapus: `SUPER_ADMIN`, `HUMAS_EDITOR`, `SPMB_PANITIA`) |
+| **Berita Sekolah** | `GET / POST /admin/news`, `PATCH / DELETE /admin/news/:id` | `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **Prestasi Siswa** | `GET / POST /admin/achievements`, `PATCH / DELETE /admin/achievements/:id` | `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **Program & Karya** | `GET /admin/programs`, `PATCH /admin/programs/:id`, `GET / POST /admin/program-projects`, `PATCH / DELETE /admin/program-projects/:id` | `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **BKK & Pelamar** | `GET / POST /admin/bkk-jobs`, `PATCH / DELETE /admin/bkk-jobs/:id`, `GET /admin/bkk-applications`, `PATCH / DELETE /admin/bkk-applications/:id`, `GET /admin/bkk-applications/export` (CSV) | `SUPER_ADMIN`, `BKK_OFFICER` |
+| **Guru, Sarana, Ekskul, Galeri** | `GET / POST / PATCH / DELETE /admin/teachers`, `/admin/facilities`, `/admin/extracurriculars`, `/admin/galleries` | `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **Mitra, Testimoni, FAQ** | `GET / POST / PATCH / DELETE /admin/partners`, `/admin/testimonials`, `/admin/faqs` | Partners: Super/Humas/BKK; Testimoni & FAQ: Super/Humas/SPMB |
+| **Kotak Masuk** | `GET /admin/inquiries`, `PATCH /admin/inquiries/:id`, `DELETE /admin/inquiries/:id` | Baca/Update: Semua Role; Hapus: `SUPER_ADMIN` |
+| **Pustaka Media (Drive)** | `POST /admin/media/upload`, `GET /admin/media`, `GET /admin/media/library` (`?q=&folder=&type=&skip=&take=`), `DELETE /admin/media/:id` | Upload/List/Library: Semua Role; Hapus: `SUPER_ADMIN`, `HUMAS_EDITOR` |
+| **Pengaturan, Operator & Audit** | `GET /admin/settings`, `PUT /admin/settings/:key`, `GET / POST / PATCH / DELETE /admin/users`, `GET /admin/audit-logs` | Settings GET: Semua Role; PUT Settings: Super/SPMB; Operator CRUD: `SUPER_ADMIN`; Audit Log: Semua Role |
 
 ---
 
-## 7. Database, Migrasi, Indexing & Seeding
+## Environment Variables (`src/config/env.validation.ts`)
 
-Skema berada di [prisma/schema.prisma](prisma/schema.prisma) dengan `7` migrasi resmi di `prisma/migrations/`:
+| Variabel | Aturan Validasi Ketat | Default |
+| :--- | :--- | :--- |
+| `NODE_ENV` | `development` \| `production` \| `test` | `development` |
+| `PORT` | Integer `1..65535` | `4000` |
+| `API_PREFIX` | String non-empty | `api/v1` |
+| `DATABASE_URL` | Wajib diawali **`mysql://`** | - |
+| `JWT_ACCESS_SECRET` | String min **32 karakter** | - |
+| `JWT_REFRESH_SECRET` | String min **32 karakter** & **tidak boleh sama** dengan `JWT_ACCESS_SECRET` | - |
+| `JWT_ACCESS_EXPIRES_IN` | Durasi token akses JWT | `20m` |
+| `JWT_REFRESH_EXPIRES_DAYS` | Integer hari berlaku sesi | `7` |
+| `CORS_ORIGINS` | Daftar origin dipisah koma | `http://localhost:3000` |
+| `UPLOAD_DIR` | Lokasi penyimpanan file upload | `./storage/uploads` |
+| `MAX_IMAGE_SIZE_MB` | Batas MB foto sebelum diproses Sharp | `5` |
+| `MAX_DOC_SIZE_MB` | Batas MB berkas PDF admin | `10` |
+| `PUBLIC_BACKEND_URL` | Origin publik backend untuk menyusun `fullUrl` upload | `http://localhost:4000` |
 
+---
+
+## Deployment, Backup & Troubleshooting
+
+### Skrip Backend (`backend/package.json`)
 ```bash
-# Generate Prisma Client
-npm run prisma:generate
-
-# Terapkan migrasi di environment produksi / Railway (otomatis jalan via npm run start:railway)
-npm run prisma:deploy
-
-# Isi data awal sekolah, 54 guru/staf, berita, pengumuman, & Super Admin (jalankan sekali)
-npm run prisma:seed
+npm install
+npx prisma generate
+npx prisma migrate deploy     # Terapkan seluruh 7 migrasi ke MySQL
+npx prisma db seed            # Jalankan hanya sekali saat inisialisasi DB baru
+npm run build                 # prisma generate && nest build -> dist/main
+npm run start:railway         # prisma migrate deploy && node dist/main
+npm run start:dev             # Mode pengembangan watch
 ```
 
----
+### Deploy Railway (`backend/railway.json`)
+- **Root Directory**: `backend`
+- **Build Command**: `npm run build`
+- **Start Command**: `npm run start:railway`
+- **Healthcheck**: `/api/v1/health` (`timeout: 60s`)
+- **Railway Volume (Wajib)**: Pasang Volume ke `/app/storage/uploads` dan set `UPLOAD_DIR=/app/storage/uploads` agar media dan CV pelamar aman antar-deploy.
+- Panduan penuh langkah per langkah ada di [`../RAILWAY_DEPLOYMENT.md`](../RAILWAY_DEPLOYMENT.md).
 
-## 8. Perintah Menjalankan & Troubleshooting
+### Deploy VPS & Otomasi Backup (`scripts/backup-mysql.sh`)
+- Proses manajer PM2 tersedia siap pakai di [`ecosystem.config.cjs`](./ecosystem.config.cjs).
+- Skrip backup otomatis [`../scripts/backup-mysql.sh`](../scripts/backup-mysql.sh) melakukan dump MySQL terkompresi dan arsip direktori `storage/uploads/` dengan rotasi retensi `14 hari`.
+- Panduan lengkap Nginx + Certbot + Cron tersedia di [`../VPS_DEPLOYMENT.md`](../VPS_DEPLOYMENT.md).
 
-```bash
-# Development mode (hot-reload)
-npm run start:dev
+<details>
+<summary><strong>Troubleshooting Cepat Masalah Umum Produksi</strong></summary>
 
-# Lint & Typecheck
-npm run lint
-npx tsc --noEmit
+| Gejala | Penyebab Umum | Solusi Cepat |
+| :--- | :--- | :--- |
+| Server crash langsung saat startup | `DATABASE_URL` tidak diawali `mysql://` atau `JWT_*_SECRET` kurang dari 32 karakter / bernilai identik | Periksa output log validasi `env.validation.ts`, pastikan dua secret dihasilkan acak berbeda (`openssl rand -hex 32`). |
+| Login admin berhasil tapi langsung logout setelah reload (Railway) | Cookie `marhas_rt` ditolak CORS atau browser karena `CORS_ORIGINS` belum memuat domain frontend HTTPS | Pastikan `CORS_ORIGINS` berisi domain persis frontend tanpa garis miring akhir, dan kedua service memakai `https://`. |
+| Gambar `/uploads/...` hilang setelah redeploy | Volume persisten belum di-mount di Railway | Pasang Railway Volume ke `/app/storage/uploads` dan samakan variabel `UPLOAD_DIR=/app/storage/uploads`. |
+| Admin menerima pesan `AUTH_FORBIDDEN` atau akun terkunci | Role operator tidak mencakup modul terkait, atau gagal login 5 kali berturut-turut (lockout 15 menit) | Cek `role` user pada tab Akun Operator (hanya Super Admin) atau tunggu 15 menit hingga `lockedUntil` berakhir. |
 
-# Build produksi (prisma generate + nest build)
-npm run build
-
-# Jalankan hasil build produksi
-npm run start:prod
-```
-
-### Troubleshooting Cepat untuk Teknisi
-- **Database gagal terhubung saat startup**: Pastikan `DATABASE_URL` diawali `mysql://` dan service MySQL aktif.
-- **Refresh login admin gagal di production**: Pastikan `NODE_ENV=production` aktif, `CORS_ORIGINS` persis mencantumkan origin `https://...` frontend tanpa trailing slash, dan kedua layanan berjalan di HTTPS.
-- **Melacak laporan bug dari user**: Minta user mencatat `requestId` (format `ERR-XXXXXXXX`) atau lihat detail teknis di toast/alert error panel admin, lalu cocokkan pada log stdout backend.
+</details>
