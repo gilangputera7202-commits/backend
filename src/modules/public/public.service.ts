@@ -142,36 +142,42 @@ export class PublicService {
   async getSitemapData() {
     return this.cache.getOrSet('public:sitemap', 60_000, async () => {
       const now = new Date();
-      const [news, announcements, achievements, jobs] = await Promise.all([
-        this.prisma.newsArticle.findMany({
-          where: { status: PublishStatus.PUBLISHED },
-          select: { slug: true, updatedAt: true },
-          orderBy: { publishedAt: 'desc' },
-        }),
-        this.prisma.announcement.findMany({
-          where: {
-            status: PublishStatus.PUBLISHED,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-          },
-          select: { slug: true, updatedAt: true },
-          orderBy: { publishedAt: 'desc' },
-        }),
-        this.prisma.achievement.findMany({
-          where: { status: PublishStatus.PUBLISHED },
-          select: { slug: true, updatedAt: true },
-          orderBy: { year: 'desc' },
-        }),
-        this.prisma.bkkJob.findMany({
-          where: {
-            status: JobStatus.OPEN,
-            OR: [{ deadline: null }, { deadline: { gte: now } }],
-          },
-          select: { slug: true, updatedAt: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-      ]);
+      const [news, announcements, achievements, jobs, extracurriculars] =
+        await Promise.all([
+          this.prisma.newsArticle.findMany({
+            where: { status: PublishStatus.PUBLISHED },
+            select: { slug: true, updatedAt: true },
+            orderBy: { publishedAt: 'desc' },
+          }),
+          this.prisma.announcement.findMany({
+            where: {
+              status: PublishStatus.PUBLISHED,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            },
+            select: { slug: true, updatedAt: true },
+            orderBy: { publishedAt: 'desc' },
+          }),
+          this.prisma.achievement.findMany({
+            where: { status: PublishStatus.PUBLISHED },
+            select: { slug: true, updatedAt: true },
+            orderBy: { year: 'desc' },
+          }),
+          this.prisma.bkkJob.findMany({
+            where: {
+              status: JobStatus.OPEN,
+              OR: [{ deadline: null }, { deadline: { gte: now } }],
+            },
+            select: { slug: true, updatedAt: true },
+            orderBy: { createdAt: 'desc' },
+          }),
+          this.prisma.extracurricular.findMany({
+            where: { isActive: true },
+            select: { slug: true, updatedAt: true },
+            orderBy: { sortOrder: 'asc' },
+          }),
+        ]);
 
-      return { news, announcements, achievements, jobs };
+      return { news, announcements, achievements, jobs, extracurriculars };
     });
   }
 
@@ -835,6 +841,25 @@ export class PublicService {
         where: { isActive: true },
         orderBy: { sortOrder: 'asc' },
       }),
+    );
+  }
+
+  async getExtracurricularBySlug(slugOrId: string) {
+    return this.cache.getOrSet(
+      `public:extracurriculars:detail:${slugOrId}`,
+      60_000,
+      async () => {
+        const item = await this.prisma.extracurricular.findFirst({
+          where: {
+            isActive: true,
+            OR: [{ slug: slugOrId }, { id: slugOrId }],
+          },
+        });
+        if (!item) {
+          throw new NotFoundException('Data ekstrakurikuler tidak ditemukan.');
+        }
+        return item;
+      },
     );
   }
 

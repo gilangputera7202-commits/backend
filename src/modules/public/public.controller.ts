@@ -165,6 +165,11 @@ export class PublicController {
     return this.publicService.getExtracurriculars();
   }
 
+  @Get('extracurriculars/:slug')
+  getExtracurricularBySlug(@Param('slug') slug: string) {
+    return this.publicService.getExtracurricularBySlug(slug);
+  }
+
   @Get('galleries')
   getGalleries(@Query('category') category?: string) {
     return this.publicService.getGalleries(category);

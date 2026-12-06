@@ -191,7 +191,7 @@ Base prefix default: `/api/v1`. Semua endpoint kecuali `@Public()` wajib menyert
 | `GET` | `/public/bkk-applications/track` | `15/60s` | Lacak status lamaran menggunakan `?code=<trackingCode>&whatsapp=...`. |
 | `GET` | `/public/teachers` & `/:slugOrId` | Publik | Daftar guru aktif, struktur hierarki pimpinan, serta detail biodata staf. |
 | `GET` | `/public/facilities` | Publik | Sarana sekolah (`?campus=KAMPUS_1|KAMPUS_2`). |
-| `GET` | `/public/extracurriculars` | Publik | Ekstrakurikuler `PUBLISHED` aktif. |
+| `GET` | `/public/extracurriculars` & `/:slug` | Publik | Daftar & rincian lengkap ekstrakurikuler aktif. |
 | `GET` | `/public/galleries` | Publik | Galeri foto/video (`?category=&mediaType=PHOTO|VIDEO`). |
 | `GET` | `/public/testimonials`, `/partners`, `/faqs` | Publik | Testimoni, logo mitra industri, dan FAQ aktif. |
 | `POST` | `/public/inquiries` | `6/60s` | Mengirim pesan dari halaman `/kontak` (dengan proteksi honeypot `website`). |

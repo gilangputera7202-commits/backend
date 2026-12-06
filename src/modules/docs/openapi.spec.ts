@@ -400,6 +400,25 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
             createdAt: { type: 'string', format: 'date-time' },
           },
         },
+        Extracurricular: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            slug: { type: 'string' },
+            title: { type: 'string' },
+            category: { type: 'string' },
+            schedule: { type: 'string' },
+            coachName: { type: ['string', 'null'] },
+            description: { type: 'string' },
+            achievementsNote: { type: ['string', 'null'] },
+            imageUrl: { type: 'string' },
+            objectives: { type: 'array', items: { type: 'string' } },
+            activities: { type: 'array', items: { type: 'string' } },
+            gallery_images: { type: 'array', items: { type: 'string' } },
+            isActive: { type: 'boolean' },
+            sortOrder: { type: 'integer' },
+          },
+        },
       },
     },
     paths: {
@@ -551,6 +570,39 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
             },
           },
           responses: { '201': { description: 'Inquiry recorded' } },
+        },
+      },
+      '/public/extracurriculars': {
+        get: {
+          tags: ['Public Portal'],
+          summary: 'Daftar seluruh ekstrakurikuler aktif',
+          responses: { '200': { description: 'Extracurricular list' } },
+        },
+      },
+      '/public/extracurriculars/{slug}': {
+        get: {
+          tags: ['Public Portal'],
+          summary:
+            'Rincian lengkap satu ekstrakurikuler berdasarkan slug atau ID',
+          parameters: [
+            {
+              name: 'slug',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Extracurricular detail',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/Extracurricular' },
+                },
+              },
+            },
+            '404': { description: 'Data ekstrakurikuler tidak ditemukan' },
+          },
         },
       },
       '/admin/dashboard/stats': {
