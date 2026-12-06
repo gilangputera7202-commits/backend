@@ -1,0 +1,553 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  HUMAS_EDITOR
+  BKK_OFFICER
+  SPMB_PANITIA
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AnnouncementCategory {
+  SPMB
+  AKADEMIK
+  BKK
+  PRESTASI
+  UMUM
+}
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum AchievementLevel {
+  KABUPATEN
+  PROVINSI
+  NASIONAL
+  INTERNASIONAL
+}
+
+enum JobMajor {
+  SEMUA
+  PPLG
+  TEKNIK_MESIN
+}
+
+enum JobType {
+  FULL_TIME
+  MAGANG_PKL
+}
+
+enum JobStatus {
+  OPEN
+  CLOSED
+  DRAFT
+}
+
+enum ApplicationStatus {
+  NEW
+  REVIEWING
+  INTERVIEW
+  ACCEPTED
+  REJECTED
+}
+
+enum InquiryStatus {
+  UNREAD
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+model User {
+  id               String         @id @default(cuid())
+  email            String         @unique @db.VarChar(191)
+  passwordHash     String         @map("password_hash") @db.VarChar(255)
+  fullName         String         @map("full_name") @db.VarChar(150)
+  role             AdminRole      @default(HUMAS_EDITOR)
+  avatarUrl        String?        @map("avatar_url") @db.VarChar(500)
+  isActive         Boolean        @default(true) @map("is_active")
+  failedLoginCount Int            @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?      @map("locked_until")
+  lastLoginAt      DateTime?      @map("last_login_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  sessions         AdminSession[]
+  auditLogs        AuditLog[]
+  newsArticles     NewsArticle[]
+  announcements    Announcement[]
+  mediaAssets      MediaAsset[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model AdminSession {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  refreshTokenHash String    @map("refresh_token_hash") @db.VarChar(255)
+  ipAddress        String?   @map("ip_address") @db.VarChar(64)
+  userAgent        String?   @map("user_agent") @db.VarChar(500)
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([revokedAt, expiresAt])
+  @@index([refreshTokenHash])
+  @@map("admin_sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  actorEmail String?  @map("actor_email") @db.VarChar(191)
+  action     String   @db.VarChar(80)
+  entity     String   @db.VarChar(80)
+  entityId   String?  @map("entity_id") @db.VarChar(100)
+  summary    String   @db.VarChar(500)
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  userAgent  String?  @map("user_agent") @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entity, createdAt])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  filename     String   @db.VarChar(255)
+  originalName String   @map("original_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  width        Int?
+  height       Int?
+  url          String   @db.VarChar(500)
+  folder       String   @default("general") @db.VarChar(80)
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([folder, createdAt])
+  @@index([mimeType, createdAt])
+  @@map("media_assets")
+}
+
+model Announcement {
+  id              String               @id @default(cuid())
+  slug            String               @unique @db.VarChar(191)
+  title           String               @db.VarChar(255)
+  summary         String               @db.Text
+  content         String               @db.LongText
+  category        AnnouncementCategory @default(UMUM)
+  priority        AnnouncementPriority @default(NORMAL)
+  isPinned        Boolean              @default(false) @map("is_pinned")
+  imageUrl        String?              @map("image_url") @db.VarChar(500)
+  attachmentUrl   String?              @map("attachment_url") @db.VarChar(500)
+  attachmentLabel String?              @map("attachment_label") @db.VarChar(150)
+  status          PublishStatus        @default(PUBLISHED)
+  publishedAt     DateTime             @default(now()) @map("published_at")
+  expiresAt       DateTime?            @map("expires_at")
+  authorId        String?              @map("author_id")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  author          User?                @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, isPinned, publishedAt])
+  @@index([status, expiresAt, publishedAt])
+  @@index([category, status])
+  @@map("announcements")
+}
+
+model Program {
+  id                  String           @id @default(cuid())
+  slug                String           @unique @db.VarChar(120)
+  code                String           @unique @db.VarChar(30)
+  name                String           @db.VarChar(200)
+  shortName           String           @map("short_name") @db.VarChar(80)
+  tagline             String           @db.VarChar(300)
+  description         String           @db.LongText
+  accentColor         String           @default("#007cc3") @map("accent_color") @db.VarChar(30)
+  heroBgUrl           String?          @map("hero_bg_url") @db.VarChar(500)
+  heroStudentLeftUrl  String?          @map("hero_student_left_url") @db.VarChar(500)
+  heroStudentRightUrl String?          @map("hero_student_right_url") @db.VarChar(500)
+  headOfProgram       String?          @map("head_of_program") @db.VarChar(150)
+  quotaInfo           String?          @map("quota_info") @db.VarChar(120)
+  competencies        Json
+  careerProspects     Json             @map("career_prospects")
+  toolsAndTech        Json             @map("tools_and_tech")
+  isActive            Boolean          @default(true) @map("is_active")
+  sortOrder           Int              @default(0) @map("sort_order")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  projects            ProgramProject[]
+  achievements        Achievement[]
+
+  @@index([isActive, sortOrder])
+  @@map("programs")
+}
+
+model ProgramProject {
+  id            String   @id @default(cuid())
+  programId     String   @map("program_id")
+  title         String   @db.VarChar(200)
+  studentAuthor String   @map("student_author") @db.VarChar(180)
+  batchYear     String?  @map("batch_year") @db.VarChar(40)
+  description   String   @db.Text
+  imageUrl      String?  @map("image_url") @db.VarChar(500)
+  demoUrl       String?  @map("demo_url") @db.VarChar(500)
+  tags          Json
+  isFeatured    Boolean  @default(true) @map("is_featured")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  program       Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@index([programId, sortOrder])
+  @@map("program_projects")
+}
+
+model Achievement {
+  id              String           @id @default(cuid())
+  slug            String           @unique @db.VarChar(191)
+  title           String           @db.VarChar(255)
+  rankTitle       String           @map("rank_title") @db.VarChar(120)
+  level           AchievementLevel @default(PROVINSI)
+  year            Int
+  competitionName String           @map("competition_name") @db.VarChar(220)
+  organizer       String           @db.VarChar(200)
+  studentNames    String           @map("student_names") @db.VarChar(255)
+  programId       String?          @map("program_id")
+  category        String           @default("Akademik & Vokasi") @db.VarChar(100)
+  description     String           @db.Text
+  imageUrl        String?          @map("image_url") @db.VarChar(500)
+  certificateUrl  String?          @map("certificate_url") @db.VarChar(500)
+  isFeatured      Boolean          @default(false) @map("is_featured")
+  status          PublishStatus    @default(PUBLISHED)
+  achievedAt      DateTime?        @map("achieved_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  program         Program?         @relation(fields: [programId], references: [id], onDelete: SetNull)
+
+  @@index([status, year, level])
+  @@index([isFeatured, status])
+  @@index([programId])
+  @@map("achievements")
+}
+
+model NewsArticle {
+  id          String        @id @default(cuid())
+  slug        String        @unique @db.VarChar(191)
+  title       String        @db.VarChar(255)
+  excerpt     String        @db.Text
+  content     String        @db.LongText
+  category    String        @db.VarChar(80)
+  imageUrl    String        @map("image_url") @db.VarChar(500)
+  authorName  String        @default("Humas SMK Marhas") @map("author_name") @db.VarChar(150)
+  authorRole  String        @default("Redaksi Sekolah") @map("author_role") @db.VarChar(150)
+  readTime    String        @default("4 mnt baca") @map("read_time") @db.VarChar(40)
+  isFeatured  Boolean       @default(false) @map("is_featured")
+  viewsCount  Int           @default(0) @map("views_count")
+  status      PublishStatus @default(PUBLISHED)
+  publishedAt DateTime      @default(now()) @map("published_at")
+  authorId    String?       @map("author_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@index([status, isFeatured, publishedAt])
+  @@index([category, status])
+  @@map("news_articles")
+}
+
+model IndustryPartner {
+  id         String   @id @default(cuid())
+  name       String   @db.VarChar(160)
+  slug       String   @unique @db.VarChar(160)
+  logoUrl    String   @map("logo_url") @db.VarChar(500)
+  websiteUrl String?  @map("website_url") @db.VarChar(500)
+  sector     String   @default("Manufaktur & Teknologi") @db.VarChar(120)
+  city       String?  @db.VarChar(100)
+  isWordmark Boolean  @default(false) @map("is_wordmark")
+  marqueeRow Int      @default(1) @map("marquee_row")
+  isFeatured Boolean  @default(true) @map("is_featured")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  jobs       BkkJob[]
+
+  @@index([isFeatured, sortOrder])
+  @@map("industry_partners")
+}
+
+model BkkJob {
+  id            String           @id @default(cuid())
+  slug          String           @unique @db.VarChar(191)
+  title         String           @db.VarChar(220)
+  companyName   String           @map("company_name") @db.VarChar(180)
+  companyLogo   String?          @map("company_logo") @db.VarChar(500)
+  partnerId     String?          @map("partner_id")
+  major         JobMajor         @default(SEMUA)
+  jobType       JobType          @default(FULL_TIME) @map("job_type")
+  location      String           @db.VarChar(150)
+  cityTag       String           @default("Bandung") @map("city_tag") @db.VarChar(80)
+  salaryRange   String           @map("salary_range") @db.VarChar(150)
+  quota         String           @db.VarChar(80)
+  deadline      DateTime?
+  deadlineLabel String           @map("deadline_label") @db.VarChar(80)
+  summary       String           @db.Text
+  skills        Json
+  requirements  Json
+  documents     Json
+  isUrgent      Boolean          @default(false) @map("is_urgent")
+  status        JobStatus        @default(OPEN)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  partner       IndustryPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  applications  BkkApplication[]
+
+  @@index([status, createdAt])
+  @@index([status, major, jobType])
+  @@index([cityTag, status])
+  @@map("bkk_jobs")
+}
+
+model BkkApplication {
+  id            String            @id @default(cuid())
+  trackingCode  String?           @unique @map("tracking_code") @db.VarChar(40)
+  jobId         String            @map("job_id")
+  applicantName String            @map("applicant_name") @db.VarChar(160)
+  whatsapp      String            @db.VarChar(40)
+  email         String?           @db.VarChar(191)
+  batchClass    String?           @map("batch_class") @db.VarChar(80)
+  major         String            @db.VarChar(80)
+  cvUrl         String?           @map("cv_url") @db.VarChar(500)
+  portfolioUrl  String?           @map("portfolio_url") @db.VarChar(500)
+  coverNote     String?           @map("cover_note") @db.Text
+  status        ApplicationStatus @default(NEW)
+  adminNotes    String?           @map("admin_notes") @db.Text
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  job           BkkJob            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+  @@index([status, createdAt])
+  @@map("bkk_applications")
+}
+
+model TeacherStaff {
+  id           String         @id @default(cuid())
+  slug         String?        @unique @db.VarChar(191)
+  fullName     String         @map("full_name") @db.VarChar(160)
+  nipNuptk     String?        @map("nip_nuptk") @db.VarChar(60)
+  roleTitle    String         @map("role_title") @db.VarChar(160)
+  unit         String         @db.VarChar(120)
+  bio          String?        @db.Text
+  education    String?        @db.VarChar(255)
+  expertise    String?        @db.VarChar(255)
+  experience   String?        @db.Text
+  email        String?        @db.VarChar(160)
+  photoUrl     String?        @map("photo_url") @db.VarChar(500)
+  isFeatured   Boolean        @default(false) @map("is_featured")
+  isLeadership Boolean        @default(false) @map("is_leadership")
+  orgTier      Int            @default(4) @map("hierarchy_level")
+  reportsToId  String?        @map("reports_to_id") @db.VarChar(191)
+  isActive     Boolean        @default(true) @map("is_active")
+  sortOrder    Int            @default(0) @map("sort_order")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  reportsTo    TeacherStaff?  @relation("OrgHierarchy", fields: [reportsToId], references: [id], onDelete: SetNull)
+  subordinates TeacherStaff[] @relation("OrgHierarchy")
+
+  @@index([isActive, sortOrder])
+  @@index([isActive, orgTier, sortOrder])
+  @@index([reportsToId])
+  @@map("teachers_staff")
+}
+
+model Facility {
+  id             String            @id @default(cuid())
+  slug           String            @unique @db.VarChar(191)
+  title          String            @db.VarChar(200)
+  subtitle       String            @db.VarChar(200)
+  category       String            @db.VarChar(100)
+  description    String            @db.LongText
+  specs          Json
+  capacity       String            @db.VarChar(100)
+  imageUrl       String            @map("image_url") @db.VarChar(500)
+  images         Json?
+  showOnHome     Boolean           @default(true) @map("show_on_home")
+  isActive       Boolean           @default(true) @map("is_active")
+  sortOrder      Int               @default(0) @map("sort_order")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  campus         facilities_campus @default(KAMPUS_1)
+  gallery_images Json?
+
+  @@index([isActive, sortOrder])
+  @@index([isActive, campus, sortOrder])
+  @@map("facilities")
+}
+
+model Extracurricular {
+  id               String                  @id @default(cuid())
+  slug             String                  @unique @db.VarChar(191)
+  title            String                  @db.VarChar(180)
+  category         String                  @db.VarChar(100)
+  schedule         String                  @db.VarChar(120)
+  coachName        String?                 @map("coach_name") @db.VarChar(150)
+  description      String                  @db.Text
+  achievementsNote String?                 @map("achievements_note") @db.VarChar(255)
+  imageUrl         String                  @map("image_url") @db.VarChar(500)
+  isActive         Boolean                 @default(true) @map("is_active")
+  sortOrder        Int                     @default(0) @map("sort_order")
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
+  objectives       Json?
+  activities       Json?
+  gallery_images   Json?
+  status           extracurriculars_status @default(PUBLISHED)
+
+  @@index([isActive, sortOrder])
+  @@index([status, isActive, sortOrder])
+  @@map("extracurriculars")
+}
+
+model GalleryItem {
+  id         String                   @id @default(cuid())
+  title      String                   @db.VarChar(200)
+  category   String                   @db.VarChar(80)
+  caption    String?                  @db.Text
+  imageUrl   String                   @map("image_url") @db.VarChar(500)
+  eventDate  String?                  @map("event_date") @db.VarChar(60)
+  isFeatured Boolean                  @default(true) @map("is_featured")
+  sortOrder  Int                      @default(0) @map("sort_order")
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  updatedAt  DateTime                 @updatedAt @map("updated_at")
+  media_type gallery_items_media_type @default(PHOTO)
+  video_url  String?                  @db.VarChar(500)
+
+  @@index([category, sortOrder])
+  @@index([media_type, category, sortOrder])
+  @@map("gallery_items")
+}
+
+model Testimonial {
+  id         String   @id @default(cuid())
+  headline   String   @db.VarChar(200)
+  quote      String   @db.Text
+  authorName String   @map("author_name") @db.VarChar(150)
+  authorRole String   @map("author_role") @db.VarChar(160)
+  imageUrl   String   @map("image_url") @db.VarChar(500)
+  imageBg    String   @default("bg-[#dce9fe]") @map("image_bg") @db.VarChar(60)
+  isActive   Boolean  @default(true) @map("is_active")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("testimonials")
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String   @db.VarChar(300)
+  answer    String   @db.Text
+  category  String   @default("SPMB & Umum") @db.VarChar(80)
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("faqs")
+}
+
+model ContactInquiry {
+  id            String        @id @default(cuid())
+  firstName     String        @map("first_name") @db.VarChar(100)
+  lastName      String?       @map("last_name") @db.VarChar(100)
+  email         String        @db.VarChar(191)
+  phone         String?       @db.VarChar(50)
+  subject       String?       @db.VarChar(200)
+  message       String        @db.Text
+  status        InquiryStatus @default(UNREAD)
+  internalNotes String?       @map("internal_notes") @db.Text
+  ipAddress     String?       @map("ip_address") @db.VarChar(64)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@map("contact_inquiries")
+}
+
+model SchoolSetting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("school_settings")
+}
+
+model AnalyticsEventDaily {
+  id        String   @id @default(cuid())
+  eventDate String   @map("event_date") @db.VarChar(12)
+  metricKey String   @map("metric_key") @db.VarChar(80)
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([eventDate, metricKey])
+  @@index([eventDate])
+  @@map("analytics_events_daily")
+}
+
+enum gallery_items_media_type {
+  PHOTO
+  VIDEO
+}
+
+enum facilities_campus {
+  KAMPUS_1
+  KAMPUS_2
+}
+
+enum extracurriculars_status {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
