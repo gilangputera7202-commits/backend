@@ -73,6 +73,18 @@ async function main() {
     },
   });
 
+  await prisma.user.upsert({
+    where: { email: 'spmb@smkmarhas.sch.id' },
+    update: { isActive: true },
+    create: {
+      email: 'spmb@smkmarhas.sch.id',
+      passwordHash: await hashSecret('MarhasSpmb#2027!'),
+      fullName: 'Panitia SPMB SMK Marhas',
+      role: AdminRole.SPMB_PANITIA,
+      isActive: true,
+    },
+  });
+
   // 2. School Settings
   const settingsData = [
     {
