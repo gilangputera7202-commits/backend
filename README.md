@@ -10,6 +10,7 @@
 
 <p>
   <a href="../README.md">Monorepo Root</a> &middot;
+  <a href="../TECHNICAL_DOCUMENTATION.md">Panduan Coding</a> &middot;
   <a href="#arsitektur--lifecycle-request">Arsitektur</a> &middot;
   <a href="#keamanan-autentikasi--error-handling">Keamanan &amp; Error Format</a> &middot;
   <a href="#skema-database-21-model-prisma">Database (21 Model)</a> &middot;
