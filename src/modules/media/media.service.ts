@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,10 +10,19 @@ import { promises as fs } from 'fs';
 import { join, resolve } from 'path';
 import sharp from 'sharp';
 import { AuditService } from '../../common/services/audit.service';
+import { AppCacheService } from '../../common/services/cache.service';
 import { AuthenticatedUser } from '../../common/types/auth-user.interface';
 import { PrismaService } from '../../prisma/prisma.service';
 
-type DetectedFileKind = 'jpeg' | 'png' | 'webp' | 'pdf';
+type DetectedFileKind = 'jpeg' | 'png' | 'webp' | 'pdf' | 'mp4' | 'webm';
+
+export interface MediaUploadPolicy {
+  allowVideoUpload: boolean;
+  maxVideoSizeMb: number;
+  maxImageSizeMb: number;
+  maxDocSizeMb: number;
+  allowExternalEmbeds: boolean;
+}
 
 @Injectable()
 export class MediaService {
@@ -20,7 +30,52 @@ export class MediaService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly auditService: AuditService,
+    private readonly cacheService: AppCacheService,
   ) {}
+
+  async getUploadPolicy(): Promise<MediaUploadPolicy> {
+    const defaultImageMb =
+      this.configService.get<number>('MAX_IMAGE_SIZE_MB') || 5;
+    const defaultDocMb =
+      this.configService.get<number>('MAX_DOC_SIZE_MB') || 10;
+
+    const defaults: MediaUploadPolicy = {
+      allowVideoUpload: true,
+      maxVideoSizeMb: 25,
+      maxImageSizeMb: defaultImageMb,
+      maxDocSizeMb: defaultDocMb,
+      allowExternalEmbeds: true,
+    };
+
+    const row = await this.prisma.schoolSetting.findUnique({
+      where: { key: 'media_upload_policy' },
+    });
+
+    if (!row || typeof row.value !== 'object' || row.value === null) {
+      return defaults;
+    }
+
+    const raw = row.value as Record<string, unknown>;
+    const clampMb = (val: unknown, fallback: number, maxVal: number) => {
+      const parsed = Number(val);
+      if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+      return Math.min(Math.round(parsed), maxVal);
+    };
+
+    return {
+      allowVideoUpload:
+        typeof raw.allowVideoUpload === 'boolean'
+          ? raw.allowVideoUpload
+          : defaults.allowVideoUpload,
+      maxVideoSizeMb: clampMb(raw.maxVideoSizeMb, defaults.maxVideoSizeMb, 50),
+      maxImageSizeMb: clampMb(raw.maxImageSizeMb, defaults.maxImageSizeMb, 20),
+      maxDocSizeMb: clampMb(raw.maxDocSizeMb, defaults.maxDocSizeMb, 25),
+      allowExternalEmbeds:
+        typeof raw.allowExternalEmbeds === 'boolean'
+          ? raw.allowExternalEmbeds
+          : defaults.allowExternalEmbeds,
+    };
+  }
 
   private detectMagicBytes(buffer: Buffer): DetectedFileKind | null {
     if (buffer.length < 12) return null;
@@ -53,6 +108,21 @@ export class MediaService {
       return 'pdf';
     }
 
+    // MP4 / ISO Base Media File Format: bytes 4..8 === "ftyp"
+    if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+      return 'mp4';
+    }
+
+    // WebM / EBML Matroska: 1A 45 DF A3
+    if (
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3
+    ) {
+      return 'webm';
+    }
+
     return null;
   }
 
@@ -69,23 +139,37 @@ export class MediaService {
     const kind = this.detectMagicBytes(file.buffer);
     if (!kind) {
       throw new BadRequestException(
-        'Format biner berkas ditolak. Hanya gambar (JPG, PNG, WebP) atau dokumen PDF asli yang diizinkan.',
+        'Format biner berkas ditolak. Hanya gambar (JPG, PNG, WebP), dokumen PDF, atau video (MP4, WebM) asli yang diizinkan.',
       );
     }
 
-    const maxImageBytes =
-      (this.configService.get<number>('MAX_IMAGE_SIZE_MB') || 5) * 1024 * 1024;
-    const maxDocBytes =
-      (this.configService.get<number>('MAX_DOC_SIZE_MB') || 10) * 1024 * 1024;
+    const policy = await this.getUploadPolicy();
+    const isVideo = kind === 'mp4' || kind === 'webm';
+    const isPdf = kind === 'pdf';
 
-    if (kind !== 'pdf' && file.size > maxImageBytes) {
-      throw new BadRequestException(
-        'Ukuran gambar melebihi batas maksimum (5 MB).',
+    if (isVideo && !policy.allowVideoUpload) {
+      throw new ForbiddenException(
+        'Fitur unggah video sedang dinonaktifkan di Pengaturan Sistem (Pengaman Media). Aktifkan kembali oleh Super Admin atau gunakan tautan Embed Sosial.',
       );
     }
-    if (kind === 'pdf' && file.size > maxDocBytes) {
+
+    const maxImageBytes = policy.maxImageSizeMb * 1024 * 1024;
+    const maxDocBytes = policy.maxDocSizeMb * 1024 * 1024;
+    const maxVideoBytes = policy.maxVideoSizeMb * 1024 * 1024;
+
+    if (!isPdf && !isVideo && file.size > maxImageBytes) {
       throw new BadRequestException(
-        'Ukuran dokumen PDF melebihi batas maksimum (10 MB).',
+        `Ukuran gambar melebihi batas maksimum (${policy.maxImageSizeMb} MB).`,
+      );
+    }
+    if (isPdf && file.size > maxDocBytes) {
+      throw new BadRequestException(
+        `Ukuran dokumen PDF melebihi batas maksimum (${policy.maxDocSizeMb} MB).`,
+      );
+    }
+    if (isVideo && file.size > maxVideoBytes) {
+      throw new BadRequestException(
+        `Ukuran video melebihi batas maksimum (${policy.maxVideoSizeMb} MB) sesuai kebijakan Pengaturan Sistem.`,
       );
     }
 
@@ -111,10 +195,18 @@ export class MediaService {
     let width: number | null = null;
     let height: number | null = null;
 
-    if (kind === 'pdf') {
+    if (isPdf) {
       filename = `${randomUUID()}.pdf`;
       outputBuffer = file.buffer;
       mimeType = 'application/pdf';
+    } else if (kind === 'mp4') {
+      filename = `${randomUUID()}.mp4`;
+      outputBuffer = file.buffer;
+      mimeType = 'video/mp4';
+    } else if (kind === 'webm') {
+      filename = `${randomUUID()}.webm`;
+      outputBuffer = file.buffer;
+      mimeType = 'video/webm';
     } else {
       filename = `${randomUUID()}.webp`;
       try {
@@ -157,6 +249,8 @@ export class MediaService {
       },
     });
 
+    this.cacheService.invalidatePrefix('admin:');
+
     await this.auditService.record({
       user,
       action: 'MEDIA_UPLOAD',
@@ -184,7 +278,7 @@ export class MediaService {
   async listLibrary(params: {
     q?: string;
     folder?: string;
-    type?: 'all' | 'image' | 'pdf';
+    type?: 'all' | 'image' | 'pdf' | 'video';
     skip?: number;
     take?: number;
   }) {
@@ -200,6 +294,8 @@ export class MediaService {
       where.mimeType = 'application/pdf';
     } else if (params.type === 'image') {
       where.mimeType = { startsWith: 'image/' };
+    } else if (params.type === 'video') {
+      where.mimeType = { startsWith: 'video/' };
     }
     if (search) {
       where.OR = [
@@ -261,6 +357,8 @@ export class MediaService {
     }
 
     await this.prisma.mediaAsset.delete({ where: { id } });
+
+    this.cacheService.invalidatePrefix('admin:');
 
     await this.auditService.record({
       user,

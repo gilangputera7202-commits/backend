@@ -13,7 +13,7 @@
   <a href="../TECHNICAL_DOCUMENTATION.md">Panduan Coding</a> &middot;
   <a href="#arsitektur--lifecycle-request">Arsitektur</a> &middot;
   <a href="#keamanan-autentikasi--error-handling">Keamanan &amp; Error Format</a> &middot;
-  <a href="#skema-database-21-model-prisma">Database (21 Model)</a> &middot;
+  <a href="#skema-database-24-model-prisma">Database (24 Model)</a> &middot;
   <a href="#api-reference-lengkap">API Reference</a> &middot;
   <a href="#deployment-backup--troubleshooting">Deploy &amp; Backup</a>
 </p>
@@ -116,32 +116,32 @@ flowchart TB
 | `AUTH_FORBIDDEN` | `403` | Role akun tidak memiliki izin endpoint (`RolesGuard`) | `"Akun Anda tidak memiliki izin untuk melakukan tindakan ini."` |
 | `INTERNAL_SERVER_ERROR` | `500` | Kesalahan tak terduga (stack dicatat bersama `requestId`) | `"Terjadi kendala pada server kami. Silakan coba beberapa saat lagi."` |
 
-### 4. Pipeline Media Upload Aman (`MediaService`)
-1. **Pemeriksaan Biner Nyata (*Magic Bytes*)**: Tidak mengandalkan ekstensi nama file. Hanya mengizinkan `JPEG` (`FF D8 FF`), `PNG` (`89 50 4E 47`), `WebP` (`RIFF....WEBP`), dan `PDF` (`%PDF-`).
-2. **Batas Ukuran**: Ceiling Multer `10 MB`; validasi dinamis `MAX_IMAGE_SIZE_MB` (default `5 MB`) dan `MAX_DOC_SIZE_MB` (default `10 MB`).
+### 4. Pipeline Media Upload Aman & Pengaman Video (`MediaService`)
+1. **Pemeriksaan Biner Nyata (*Magic Bytes*)**: Tidak mengandalkan ekstensi nama file. Hanya mengizinkan `JPEG` (`FF D8 FF`), `PNG` (`89 50 4E 47`), `WebP` (`RIFF....WEBP`), `PDF` (`%PDF-`), serta video `MP4` (`ftyp`) dan `WebM` (`1A 45 DF A3`).
+2. **Batas Ukuran & Toggle Pengaman**: Ceiling Multer `50 MB`; kebijakan dinamis dibaca dari `school_settings['media_upload_policy']` (`allowVideoUpload`, `maxVideoSizeMb` default `25 MB`, `maxImageSizeMb` default `5 MB`, `maxDocSizeMb` default `10 MB`, `allowExternalEmbeds`). Jika `allowVideoUpload` dimatikan di `/admin/pengaturan`, unggahan video langsung ditolak `403 Forbidden`.
 3. **Pemrosesan Otomatis**: Seluruh gambar diputar sesuai EXIF (`rotate()`), diperkecil proporsional maksimal lebar **`1920px`** tanpa membesarkan gambar kecil (`withoutEnlargement: true`), lalu dikonversi ke **`WebP` kualitas `84`** menggunakan `sharp`.
-4. **Penyimpanan Terorganisir**: Disimpan di `UPLOAD_DIR/YYYY/MM/<uuid>.webp|pdf`, direkam ke model `MediaAsset` lengkap dengan dimensi `width` x `height`, `sizeBytes`, `folder` tersanitasi (`[a-z0-9-_]`), dan log audit `MEDIA_UPLOAD`.
+4. **Penyimpanan Terorganisir**: Disimpan di `UPLOAD_DIR/YYYY/MM/<uuid>.webp|pdf|mp4|webm`, direkam ke model `MediaAsset` lengkap dengan dimensi `width` x `height`, `sizeBytes`, `folder` tersanitasi (`[a-z0-9-_]`), dan log audit `MEDIA_UPLOAD`.
 
 ---
 
-## Skema Database (21 Model Prisma)
+## Skema Database (24 Model Prisma)
 
 Seluruh skema berada pada `backend/prisma/schema.prisma` menggunakan provider `mysql`:
 
 | Kelompok | Model Prisma (Nama Tabel) | Keterangan & Indeks Utama |
 | :--- | :--- | :--- |
 | **Auth & Audit** | `User` (`users`), `AdminSession` (`admin_sessions`), `AuditLog` (`audit_logs`) | Akun operator + lockout, hash sesi refresh (`[userId, expiresAt]`, `[revokedAt, expiresAt]`, `[refreshTokenHash]`), histori aksi (`[createdAt]`, `[entity, createdAt]`, `[userId, createdAt]`). |
-| **Aset Drive** | `MediaAsset` (`media_assets`) | Katalog gambar WebP & PDF beserta dimensi dan pengunggah (`[createdAt]`, `[folder, createdAt]`, `[mimeType, createdAt]`). |
-| **Publikasi** | `Announcement` (`announcements`), `NewsArticle` (`news_articles`), `Achievement` (`achievements`) | Pengumuman ber-pin & kadaluwarsa (`[status, isPinned, publishedAt]`, `[status, expiresAt, publishedAt]`), berita (`[status, publishedAt]`, `[status, isFeatured, publishedAt]`), prestasi (`[status, year, level]`). |
+| **Aset Drive, Embed & Docs** | `MediaAsset` (`media_assets`), `MediaEmbed` (`media_embeds`), `ApiDocDocument` (`api_doc_documents`) | Katalog gambar WebP, PDF & video (`[folder, createdAt]`, `[mimeType, createdAt]`), Pustaka Embed reusable lintas halaman (`[isActive, sortOrder]`, `[platform, isActive]`), serta dokumen `.md` & OpenAPI (`[tab, groupName, createdAt]`). |
+| **Publikasi** | `Announcement` (`announcements`), `NewsArticle` (`news_articles`), `Achievement` (`achievements`) | Pengumuman ber-pin & kadaluwarsa (`[status, isPinned, publishedAt]`), berita dengan `videoUrl`, `embedUrl`, & relasi `embedId` (`[status, publishedAt]`, `[embedId]`), prestasi (`[status, year, level]`). |
 | **Akademik & Karya** | `Program` (`programs`), `ProgramProject` (`program_projects`) | Profil jurusan `PPLG` & `TEKNIK_MESIN` (`[isActive, sortOrder]`) dan relasi karya siswa (`[programId, sortOrder]`). |
-| **Bursa Kerja (BKK)** | `IndustryPartner` (`industry_partners`), `BkkJob` (`bkk_jobs`), `BkkApplication` (`bkk_applications`) | Mitra DUDI (`[isFeatured, sortOrder]`), lowongan (`[status, createdAt]`, `[status, major, jobType]`), lamaran ber-`trackingCode` (`[jobId, status]`, `[status, createdAt]`). |
+| **Bursa Kerja (BKK)** | `IndustryPartner` (`industry_partners`), `BkkJob` (`bkk_jobs`), `BkkApplication` (`bkk_applications`), `BkkPoster` (`bkk_posters`) | Mitra DUDI (`[isFeatured, sortOrder]`), lowongan (`[status, createdAt]`, `[status, major, jobType]`), lamaran ber-`trackingCode` (`[jobId, status]`), serta etalase 4-10 poster lowongan hero atas (`[isActive, sortOrder]`). |
 | **Profil Sekolah** | `TeacherStaff` (`teachers_staff`), `Facility` (`facilities`), `Extracurricular` (`extracurriculars`), `GalleryItem` (`gallery_items`) | Hierarki organisasi self-relation `OrgHierarchy` (`[isActive, orgTier, sortOrder]`, `[reportsToId]`), sarana `KAMPUS_1`/`2`, ekskul, galeri foto/video. |
-| **Layanan & Metrik** | `Testimonial` (`testimonials`), `Faq` (`faqs`), `ContactInquiry` (`contact_inquiries`), `SchoolSetting` (`school_settings`), `AnalyticsEventDaily` (`analytics_events_daily`) | Testimoni, FAQ, kotak masuk, setting JSON (`general_info`, `contact_info`, `spmb_config`, `hero_stats`, `home_stats`), dan agregat kunjungan harian unik per `(eventDate, metricKey)`. |
+| **Layanan & Metrik** | `Testimonial` (`testimonials`), `Faq` (`faqs`), `ContactInquiry` (`contact_inquiries`), `SchoolSetting` (`school_settings`), `AnalyticsEventDaily` (`analytics_events_daily`) | Testimoni, FAQ, kotak masuk, setting JSON (`general_info`, `contact_info`, `spmb_config`, `hero_stats`, `home_stats`, `media_upload_policy`), dan agregat kunjungan harian unik per `(eventDate, metricKey)`. |
 
 <details>
-<summary><strong>Daftar 13 Enum Prisma &amp; 7 Migrasi Produksi</strong></summary>
+<summary><strong>Daftar 15 Enum Prisma &amp; 9 Migrasi Produksi</strong></summary>
 
-**Enums:** `AdminRole`, `PublishStatus`, `AnnouncementCategory`, `AnnouncementPriority`, `AchievementLevel`, `JobMajor`, `JobType`, `JobStatus`, `ApplicationStatus`, `InquiryStatus`, `gallery_items_media_type`, `facilities_campus`, `extracurriculars_status`.
+**Enums:** `AdminRole`, `PublishStatus`, `AnnouncementCategory`, `AnnouncementPriority`, `AchievementLevel`, `JobMajor`, `JobType`, `JobStatus`, `ApplicationStatus`, `InquiryStatus`, `gallery_items_media_type`, `facilities_campus`, `extracurriculars_status`, `BkkPosterCategory`, `EmbedPlatform`.
 
 **Riwayat 7 Migrasi (`backend/prisma/migrations/`):**
 1. `20261129175328_init_smk_marhas`

@@ -22,10 +22,12 @@ import {
   CreateAchievementDto,
   CreateAdminUserDto,
   CreateBkkJobDto,
+  CreateBkkPosterDto,
   CreateExtracurricularDto,
   CreateFacilityDto,
   CreateFaqDto,
   CreateGalleryDto,
+  CreateMediaEmbedDto,
   CreateNewsDto,
   CreatePartnerDto,
   CreateProgramProjectDto,
@@ -36,11 +38,13 @@ import {
   PatchAnnouncementDto,
   PatchBkkApplicationDto,
   PatchBkkJobDto,
+  PatchBkkPosterDto,
   PatchExtracurricularDto,
   PatchFacilityDto,
   PatchFaqDto,
   PatchGalleryDto,
   PatchInquiryDto,
+  PatchMediaEmbedDto,
   PatchNewsDto,
   PatchPartnerDto,
   PatchProgramDto,
@@ -313,6 +317,97 @@ export class AdminCmsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.adminService.deleteBkkApplication(id, user, req.ip);
+  }
+
+  // 5b. BKK Job Posters (4-10 Showcase) - SUPER_ADMIN & BKK_OFFICER
+  @Roles(AdminRole.SUPER_ADMIN, AdminRole.BKK_OFFICER)
+  @Get('bkk-posters')
+  listBkkPosters() {
+    return this.adminService.listBkkPosters();
+  }
+
+  @Roles(AdminRole.SUPER_ADMIN, AdminRole.BKK_OFFICER)
+  @Post('bkk-posters')
+  createBkkPoster(
+    @Body() dto: CreateBkkPosterDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.createBkkPoster(dto, user, req.ip);
+  }
+
+  @Roles(AdminRole.SUPER_ADMIN, AdminRole.BKK_OFFICER)
+  @Patch('bkk-posters/:id')
+  updateBkkPoster(
+    @Param('id') id: string,
+    @Body() dto: PatchBkkPosterDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.updateBkkPoster(id, dto, user, req.ip);
+  }
+
+  @Roles(AdminRole.SUPER_ADMIN, AdminRole.BKK_OFFICER)
+  @Delete('bkk-posters/:id')
+  deleteBkkPoster(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.deleteBkkPoster(id, user, req.ip);
+  }
+
+  // 5c. Reusable Media Embeds (Instagram/YouTube/TikTok/Video) - All admin roles can read/create/edit
+  @Roles(
+    AdminRole.SUPER_ADMIN,
+    AdminRole.HUMAS_EDITOR,
+    AdminRole.BKK_OFFICER,
+    AdminRole.SPMB_PANITIA,
+  )
+  @Get('embeds')
+  listMediaEmbeds() {
+    return this.adminService.listMediaEmbeds();
+  }
+
+  @Roles(
+    AdminRole.SUPER_ADMIN,
+    AdminRole.HUMAS_EDITOR,
+    AdminRole.BKK_OFFICER,
+    AdminRole.SPMB_PANITIA,
+  )
+  @Post('embeds')
+  createMediaEmbed(
+    @Body() dto: CreateMediaEmbedDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.createMediaEmbed(dto, user, req.ip);
+  }
+
+  @Roles(
+    AdminRole.SUPER_ADMIN,
+    AdminRole.HUMAS_EDITOR,
+    AdminRole.BKK_OFFICER,
+    AdminRole.SPMB_PANITIA,
+  )
+  @Patch('embeds/:id')
+  updateMediaEmbed(
+    @Param('id') id: string,
+    @Body() dto: PatchMediaEmbedDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.updateMediaEmbed(id, dto, user, req.ip);
+  }
+
+  @Roles(AdminRole.SUPER_ADMIN, AdminRole.HUMAS_EDITOR, AdminRole.BKK_OFFICER)
+  @Delete('embeds/:id')
+  deleteMediaEmbed(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.adminService.deleteMediaEmbed(id, user, req.ip);
   }
 
   // 6. Teachers & Staff - SUPER_ADMIN & HUMAS_EDITOR

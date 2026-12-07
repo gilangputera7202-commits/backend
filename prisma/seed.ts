@@ -4,6 +4,8 @@ import {
   AnnouncementCategory,
   AnnouncementPriority,
   ApplicationStatus,
+  BkkPosterCategory,
+  EmbedPlatform,
   InquiryStatus,
   JobMajor,
   JobStatus,
@@ -141,6 +143,18 @@ async function main() {
         certifiedTeachers: '65+',
       },
     },
+    {
+      key: 'media_upload_policy',
+      description:
+        'Kebijakan pengaman unggahan video/gambar/PDF dan toggle embed media sosial eksternal',
+      value: {
+        allowVideoUpload: true,
+        maxVideoSizeMb: 25,
+        maxImageSizeMb: 5,
+        maxDocSizeMb: 10,
+        allowExternalEmbeds: true,
+      },
+    },
   ];
 
   for (const item of settingsData) {
@@ -165,7 +179,7 @@ async function main() {
       description:
         'Program Keahlian Pengembangan Perangkat Lunak dan Gim (PPLG) SMK Marhas Margahayu dirancang bersama praktisi software house dan mitra teknologi nasional. Siswa menguasai rekayasa perangkat lunak modern mulai dari riset UI/UX, arsitektur REST API & database relasional, pemrograman aplikasi web & mobile, pengujian kualitas perangkat lunak (QA), hingga pembuatan gim interaktif 2D/3D.',
       accentColor: '#007cc3',
-      heroBgUrl: '/images/pplg-hero-bg.webp',
+      heroBgUrl: '/images/fasilitas-coding.webp',
       heroStudentLeftUrl: '/images/pplg-student-left.webp',
       heroStudentRightUrl: '/images/pplg-student-right.webp',
       headOfProgram: 'H. M. Taufik Azhari, S.T., Gr.',
@@ -294,7 +308,7 @@ async function main() {
         batchYear: 'Angkatan 2027',
         description:
           'Sistem presensi siswa dan jurnal mengajar guru berbasis pemindaian QR dinamis dengan rekapitulasi otomatis untuk wali kelas dan orang tua.',
-        imageUrl: '/images/pplg-hero-bg.webp',
+        imageUrl: '/images/fasilitas-coding.webp',
         tags: ['TypeScript', 'PWA Mobile', 'REST API'],
         isFeatured: true,
         sortOrder: 2,
@@ -409,7 +423,7 @@ async function main() {
       category: AnnouncementCategory.PRESTASI,
       priority: AnnouncementPriority.NORMAL,
       isPinned: false,
-      imageUrl: '/images/pplg-hero-bg.webp',
+      imageUrl: '/images/fasilitas-coding.webp',
       status: PublishStatus.PUBLISHED,
       publishedAt: new Date('2026-11-24T10:00:00Z'),
       authorId: superAdmin.id,
@@ -454,7 +468,7 @@ async function main() {
       category: 'Teknologi & PPLG',
       description:
         'Meraih skor tertinggi pada perancangan arsitektur REST API aman, antarmuka responsif modern, dan kecepatan deployment aplikasi manajemen bengkel.',
-      imageUrl: '/images/pplg-hero-bg.webp',
+      imageUrl: '/images/fasilitas-coding.webp',
       isFeatured: true,
       status: PublishStatus.PUBLISHED,
       achievedAt: new Date('2026-11-23T00:00:00Z'),
@@ -574,7 +588,7 @@ async function main() {
       publishedAt: new Date('2026-11-24T08:00:00Z'),
       readTime: '5 mnt baca',
       viewsCount: 1420,
-      imageUrl: '/images/pplg-hero-bg.webp',
+      imageUrl: '/images/fasilitas-coding.webp',
       authorName: 'Humas SMK Marhas',
       authorRole: 'Redaksi Utama',
       isFeatured: true,
@@ -1384,7 +1398,7 @@ async function main() {
         'Akses Repository & Simulasi Deployment Cloud',
       ],
       capacity: '30 Siswa / Sesi',
-      imageUrl: '/images/pplg-hero-bg.webp',
+      imageUrl: '/images/fasilitas-coding.webp',
       showOnHome: true,
       sortOrder: 2,
     },
@@ -1469,100 +1483,133 @@ async function main() {
   // 11. Extracurriculars
   const ekskuls = [
     {
-      slug: 'pramuka-smk-marhas',
-      title: 'Pramuka SMK Marhas',
-      category: 'Kepanduan & Karakter',
-      schedule: 'Setiap Jumat',
-      coachName: 'Ahmad Fauzi, S.Pd., M.Pd.',
+      slug: 'osis-smk-marhas',
+      title: 'OSIS SMK Marhas',
+      category: 'Organisasi & Kepemimpinan',
+      schedule: 'Setiap Rabu & Jumat · 15.00 - 17.00 WIB',
+      coachName: 'Wakil Kepala Sekolah Bidang Kesiswaan',
       description:
-        'Membangun jiwa kepemimpinan, kedisiplinan, kerja sama tim, dan kemandirian di alam terbuka.',
-      achievementsNote: 'Kontingen Aktif Kwarran Margahayu & Perkemahan Penegak',
-      imageUrl: '/images/ekskul/pramuka.webp',
+        'Organisasi Siswa Intra Sekolah yang melatih kepemimpinan, manajemen program kerja, komunikasi publik, serta menjadi motor penggerak seluruh agenda kesiswaan SMK Marhas Margahayu.',
+      achievementsNote:
+        'Penyelenggara Utama PORAK, LDKS, MPLS, dan Hari Guru Nasional',
+      imageUrl: '/images/ekskul/osis.webp',
       sortOrder: 1,
     },
     {
-      slug: 'paskibra-satria-marhas',
-      title: 'Paskibra Satria Marhas',
-      category: 'Baris-Berbaris',
-      schedule: 'Setiap Senin & Kamis',
-      coachName: 'Tim Pembina Kesiswaan',
+      slug: 'pramuka',
+      title: 'Pramuka',
+      category: 'Kepanduan & Karakter',
+      schedule: 'Setiap Jumat · 14.30 - 17.00 WIB',
+      coachName: 'Pembina Pramuka Penegak SMK Marhas',
       description:
-        'Pembinaan baris-berbaris, formasi pengibaran bendera, dan kesiapan kompetisi PBB antar sekolah.',
-      achievementsNote: 'Juara Umum 1 LKBB Pelajar Bandung Raya 2026',
-      imageUrl: '/images/ekskul/paskibra.webp',
+        'Gerakan kepanduan Penegak yang membentuk kemandirian, kedisiplinan, kecakapan bertahan hidup di alam terbuka, pionering, dan jiwa sosial peserta didik.',
+      achievementsNote:
+        'Kontingen Aktif Kwarran Margahayu & Perkemahan Penegak Bantara',
+      imageUrl: '/images/ekskul/pramuka.webp',
       sortOrder: 2,
     },
     {
-      slug: 'marhas-coding-game-dev-club',
-      title: 'Marhas Coding & Game Dev Club',
-      category: 'Teknologi & Sains',
-      schedule: 'Setiap Selasa & Kamis',
-      coachName: 'Rizki Ramadhan, S.Kom.',
+      slug: 'paskibra',
+      title: 'Paskibra',
+      category: 'Baris-Berbaris',
+      schedule: 'Setiap Senin & Kamis · 15.00 - 17.00 WIB',
+      coachName: 'Pembina Paskibra SMK Marhas',
       description:
-        'Wadah siswa mengasah pemrograman web, UI/UX, pengembangan gim, serta persiapan intensif Lomba Kompetensi Siswa (LKS).',
-      achievementsNote: 'Juara 1 LKS Web Technologies Provinsi Jawa Barat 2026',
-      imageUrl: '/images/fasilitas-coding.webp',
+        'Pembinaan baris-berbaris, variasi formasi upacara bendera, penguatan fisik dan mental disiplin, serta persiapan kompetisi LKBB antar pelajar.',
+      achievementsNote:
+        'Pasukan Pengibar Bendera Resmi & Delegasi LKBB Bandung Raya',
+      imageUrl: '/images/ekskul/paskibra.webp',
       sortOrder: 3,
     },
     {
-      slug: 'otomotif-safety-riding',
-      title: 'Otomotif & Safety Riding',
-      category: 'Teknik & Otomotif',
-      schedule: 'Setiap Rabu',
-      coachName: 'Hendra Wijaya, S.T.',
+      slug: 'english-club',
+      title: 'English Club',
+      category: 'Bahasa & Literasi',
+      schedule: 'Setiap Selasa · 15.00 - 17.00 WIB',
+      coachName: 'Tim Guru Bahasa Inggris SMK Marhas',
       description:
-        'Pelatihan modifikasi ringan, penyetelan mesin kendaraan, dan edukasi berkendara aman bersama mitra otomotif.',
-      achievementsNote: 'Juara 1 Skill Contest Otomotif Kab. Bandung',
-      imageUrl: '/images/tmo-hero-bg.webp',
+        'Komunitas praktik bahasa Inggris aktif melalui conversation club, speech, storytelling, debat pelajar, dan simulasi wawancara kerja berbahasa Inggris.',
+      achievementsNote:
+        'Pembinaan Speaking, Debate, Speech & Persiapan Wawancara Kerja Global',
+      imageUrl: '/images/ekskul/english-club.webp',
       sortOrder: 4,
     },
     {
-      slug: 'futsal-olahraga-prestasi',
-      title: 'Futsal & Olahraga Prestasi',
-      category: 'Olahraga',
-      schedule: 'Setiap Selasa & Sabtu',
-      coachName: 'Pembina Olahraga Marhas',
+      slug: 'digital-community-marhas-dicomma',
+      title: 'Digital Community Marhas (DICOMMA)',
+      category: 'Teknologi & Media Digital',
+      schedule: 'Setiap Selasa & Kamis · 15.00 - 17.00 WIB',
+      coachName: 'Tim Pembina Kreatif & PPLG SMK Marhas',
       description:
-        'Latihan fisik, strategi permainan tim, serta persiapan turnamen pelajar se-Bandung Raya dan Jawa Barat.',
-      achievementsNote: 'Juara 3 Futsal Pelajar SMK Jawa Barat',
-      imageUrl: '/images/ekskul/futsal.webp',
+        'Komunitas digital kreatif SMK Marhas yang mewadahi bakat fotografi, videografi, editing konten, desain grafis, penyiaran acara, dan eksplorasi media digital modern.',
+      achievementsNote:
+        'Tim Kreatif Dokumentasi, Desain, Fotografi, Videografi & Konten @marhasupdate',
+      imageUrl: '/images/ekskul/dicomma.webp',
       sortOrder: 5,
     },
     {
-      slug: 'rohis-seni-hadroh',
-      title: 'Rohis & Seni Hadroh',
-      category: 'Keagamaan & Seni',
-      schedule: 'Setiap Jumat',
-      coachName: 'Pembina Kerohanian Islam',
+      slug: 'basket',
+      title: 'Basket',
+      category: 'Olahraga',
+      schedule: 'Setiap Senin & Rabu · 15.30 - 17.30 WIB',
+      coachName: 'Pelatih Basket SMK Marhas',
       description:
-        'Penguatan karakter religius siswa melalui kajian rutin, tadarus pagi, dan seni musik Islami.',
-      achievementsNote: 'Penggerak Program Karakter Religius & PHBI Sekolah',
-      imageUrl: '/images/ekskul/rohis.webp',
+        'Pembinaan teknik fundamental bola basket, pola serangan dan pertahanan tim, penguatan stamina, serta kompetisi kejuaraan pelajar tingkat Kabupaten Bandung hingga Jawa Barat.',
+      achievementsNote:
+        'Juara 3 Dynamix Basketball Invitational Vol. 3 Tingkat Kabupaten Bandung',
+      imageUrl: '/images/ekskul/basket.webp',
       sortOrder: 6,
     },
     {
-      slug: 'pmr-wira-marhas',
-      title: 'PMR Wira SMK Marhas',
-      category: 'Kemanusiaan & Kesehatan',
-      schedule: 'Setiap Rabu · 15.00 - 17.00 WIB',
-      coachName: 'Tim Pembina UKS & PMR',
+      slug: 'futsal',
+      title: 'Futsal',
+      category: 'Olahraga',
+      schedule: 'Setiap Selasa & Sabtu · 15.30 - 17.30 WIB',
+      coachName: 'Pelatih Futsal SMK Marhas',
       description:
-        'Palang Merah Remaja tingkat Wira yang membekali siswa kecakapan pertolongan pertama dan kepedulian sosial.',
-      achievementsNote: 'Tim Siaga Medis Utama Kegiatan Sekolah & PMI',
-      imageUrl: '/images/ekskul/pmr.webp',
+        'Latihan fisik terukur, penguasaan bola cepat, rotasi strategi permainan tim, serta uji tanding rutin antar sekolah untuk melahirkan atlet futsal pelajar yang sportif.',
+      achievementsNote:
+        'Skuad Aktif Turnamen Futsal Pelajar Putra & Putri Bandung Raya',
+      imageUrl: '/images/ekskul/futsal.webp',
       sortOrder: 7,
     },
     {
-      slug: 'jurnalistik-desain-kreatif',
-      title: 'Marhas Media & Jurnalistik',
-      category: 'Kreatif & Media',
-      schedule: 'Setiap Kamis · 15.00 - 17.00 WIB',
-      coachName: 'Nadia Putri, M.Kom.',
+      slug: 'bola-voli',
+      title: 'Bola Voli',
+      category: 'Olahraga',
+      schedule: 'Setiap Rabu & Jumat · 15.30 - 17.30 WIB',
+      coachName: 'Pembina Olahraga Bola Voli',
       description:
-        'Klub fotografi, videografi, desain grafis, dan penulisan berita kreatif kegiatan siswa SMK Marhas.',
-      achievementsNote: 'Tim Dokumentasi Resmi Marhas Innovation Expo & SPMB',
-      imageUrl: '/images/ekskul/jurnalistik.webp',
+        'Wadah latihan passing, smash, blocking, kekompakan komunikasi lapangan, serta pembinaan fisik bagi siswa dan siswi penggemar olahraga bola voli.',
+      achievementsNote: 'Tim Bola Voli Putra & Putri SMK Marhas Margahayu',
+      imageUrl: '/images/ekskul/voli.webp',
       sortOrder: 8,
+    },
+    {
+      slug: 'badminton',
+      title: 'Badminton',
+      category: 'Olahraga',
+      schedule: 'Setiap Kamis · 15.30 - 17.30 WIB',
+      coachName: 'Pembina Olahraga Bulu Tangkis',
+      description:
+        'Latihan footwork, kelincahan refleks, akurasi servis dan smash, serta tanding sparing rutin untuk mengasah prestasi siswa di cabang bulu tangkis.',
+      achievementsNote:
+        'Pembinaan Tunggal & Ganda Pelajar Kecamatan Margahayu & Kab. Bandung',
+      imageUrl: '/images/ekskul/badminton.webp',
+      sortOrder: 9,
+    },
+    {
+      slug: 'pencak-silat',
+      title: 'Pencak Silat',
+      category: 'Bela Diri',
+      schedule: 'Setiap Selasa & Jumat · 15.30 - 17.30 WIB',
+      coachName: 'Pelatih Pencak Silat SMK Marhas',
+      description:
+        'Pelestarian seni bela diri tradisional Indonesia sekaligus pembinaan atlet prestasi kategori tanding dan seni tunggal-ganda-regu hingga kejuaraan tingkat nasional.',
+      achievementsNote:
+        'Borong 7 Medali (2 Emas, 3 Perak, 2 Perunggu) YoSilat National Championship 2026',
+      imageUrl: '/images/ekskul/silat.webp',
+      sortOrder: 10,
     },
   ];
 
@@ -1618,7 +1665,7 @@ async function main() {
         title: 'Kelas Diskusi Proyek Aplikasi Web',
         category: 'PPLG',
         caption: 'Kolaborasi tim siswa dalam Project-Based Learning bersama guru produktif.',
-        imageUrl: '/images/pplg-hero-bg.webp',
+        imageUrl: '/images/fasilitas-coding.webp',
         eventDate: 'Oktober 2026',
         isFeatured: true,
         sortOrder: 5,
@@ -1655,7 +1702,7 @@ async function main() {
           'Siswa PPLG SMK Marhas mampu berkolaborasi membangun aplikasi web modern dengan pemahaman logika dan alur kerja tim yang solid.',
         authorName: 'Nadia Putri Rahma',
         authorRole: 'Tech Lead · Mitra Software House',
-        imageUrl: '/images/pplg-hero-bg.webp',
+        imageUrl: '/images/fasilitas-coding.webp',
         imageBg: 'bg-sky-900',
         sortOrder: 2,
       },
@@ -1853,7 +1900,152 @@ async function main() {
     }
   }
 
-  // 17. Initial Audit Log
+  // 17. BKK Posters (4-10 Showcase Grid at Top of /bursa-kerja)
+  const existingPosterCount = await prisma.bkkPoster.count();
+  if (existingPosterCount === 0) {
+    await prisma.bkkPoster.createMany({
+      data: [
+        {
+          title: 'Staff Administrasi',
+          companyName: 'Ingoude Company',
+          category: BkkPosterCategory.LOWONGAN,
+          imageUrl: '/images/bkk-posters/ingoude-staff-administrasi.webp',
+          caption:
+            'Terbuka untuk lulusan SMA/SMK, teliti, disiplin, dan komunikatif. Pengiriman CV dilakukan melalui kanal resmi pada poster.',
+          linkUrl: '#lowongan',
+          isActive: true,
+          sortOrder: 1,
+        },
+        {
+          title: 'Rekrutmen Multi Bidang',
+          companyName: 'Borcelle',
+          category: BkkPosterCategory.LOWONGAN,
+          imageUrl: '/images/bkk-posters/borcelle-lowongan-dibuka.webp',
+          caption:
+            'Posisi tersedia untuk bidang Pemasaran, Produksi & Barang, Akuntansi, dan Teknologi Digital.',
+          linkUrl: '#lowongan',
+          isActive: true,
+          sortOrder: 2,
+        },
+        {
+          title: 'Magang Kreatif & Digital (Jan - Mar 2027)',
+          companyName: 'Warner & Spencer',
+          category: BkkPosterCategory.MAGANG,
+          imageUrl: '/images/bkk-posters/warner-spencer-magang.webp',
+          caption:
+            'Posisi Graphic Designer, Web Designer, Marketing, dan Video Editor lengkap dengan mentoring serta sertifikat magang.',
+          linkUrl: '#lowongan',
+          isActive: true,
+          sortOrder: 3,
+        },
+        {
+          title: 'Staff Administrasi Kantor',
+          companyName: 'Mitra Administrasi Industri',
+          category: BkkPosterCategory.LOWONGAN,
+          imageUrl: '/images/bkk-posters/orange-staff-administrasi.webp',
+          caption:
+            'Pengelolaan arsip dokumen kantor, laporan berkala, dan input sistem. Batas pengiriman lamaran 25 Oktober 2027.',
+          linkUrl: '#lowongan',
+          isActive: true,
+          sortOrder: 4,
+        },
+      ],
+    });
+  }
+
+  // 18. Reusable Media Embeds (8 Instagram Reels @marhasupdate across pages)
+  const seedReels = [
+    {
+      title: 'Info Resmi SPMB SMK MARHAS Margahayu TA 2026/2027 - Diskon Hingga 25%',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DRQvbGEky3n/',
+      caption:
+        'SPMB SMK MARHAS Margahayu Tahun Ajaran 2026/2027 hadir dengan program keahlian Teknik Mesin Plus Otomotif dan PPLG. Potongan biaya Gelombang 1 (25%), Gelombang 2 (15%), dan Gelombang 3 (10%).',
+      targetPages: ['home', 'pengumuman', 'berita', 'jurusan-pplg', 'jurusan-teknik-mesin'],
+      sortOrder: 1,
+    },
+    {
+      title: 'Pengenalan Produk Karya Jurusan Teknik Mesin Plus Otomotif & PPLG',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DVu0HBokWBo/',
+      caption:
+        'Kenali langsung hasil karya dan produk unggulan siswa jurusan Teknik Mesin Plus Otomotif serta PPLG SMK Marhas Margahayu.',
+      targetPages: ['home', 'jurusan-pplg', 'jurusan-teknik-mesin', 'galeri'],
+      sortOrder: 2,
+    },
+    {
+      title: 'Karya Siswa SMK MARHAS di OPSI Tingkat Nasional UMJ 2026 - Sistem AI ARISA',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/Dd-2rbkzLSc/',
+      caption:
+        'Siswa SMK Marhas mempresentasikan ARISA, sistem pemantauan penyakit tanaman padi berbasis AI pada OPSI Tingkat Nasional di UMJ (24-30 September 2026) bidang FTR.',
+      targetPages: ['prestasi', 'jurusan-pplg', 'berita'],
+      sortOrder: 3,
+    },
+    {
+      title: 'Kunjungan Industri PPLG ke BBPVP Bekasi & Teknik Mesin ke PT Chemco',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/De8ngzgTLsN/',
+      caption:
+        'Kegiatan Kunjungan Industri SMK Marhas: jurusan PPLG mengunjungi BBPVP Bekasi dan jurusan Teknik Mesin Plus Otomotif mengunjungi PT Chemco.',
+      targetPages: ['bursa-kerja', 'berita', 'jurusan-pplg', 'jurusan-teknik-mesin', 'galeri'],
+      sortOrder: 4,
+    },
+    {
+      title: 'Academy & Ujian Sertifikasi Axioo Class Program #2 Angkatan 1 2026',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DXJOQ8wDlCp/',
+      caption:
+        'Rangkaian Academy dan ujian sertifikasi industri Axioo Class Program #2 Angkatan 1 (Q1-Q2 2026) untuk mencetak lulusan PPLG tersertifikasi industri.',
+      targetPages: ['jurusan-pplg', 'berita', 'galeri'],
+      sortOrder: 5,
+    },
+    {
+      title: 'Uji Coba Pengelasan Seru Siswa SMPN 2 Margahayu di Bengkel SMK MARHAS',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DWxz0Rsj8FX/',
+      caption:
+        'Siswa SMPN 2 Margahayu merasakan langsung praktik pengelasan K3 di bengkel Teknik Mesin Plus Otomotif SMK Marhas Margahayu.',
+      targetPages: ['jurusan-teknik-mesin', 'fasilitas', 'berita', 'galeri'],
+      sortOrder: 6,
+    },
+    {
+      title: 'Kemeriahan LASTRAMA VOL 2 - Lomba Literasi, Novelis & Fashion Show Recycle',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DfOJlJJTw_c/',
+      caption:
+        'Gelaran LASTRAMA VOL 2 SMK Marhas: Day 1 lomba puisi, pidato, dongeng, dan stand-up comedy; Day 2 diskusi bersama novelis Kak Rachmawati dan fashion show bahan daur ulang.',
+      targetPages: ['ekstrakurikuler', 'berita', 'galeri'],
+      sortOrder: 7,
+    },
+    {
+      title: 'Peringatan Selamat Hari Guru Nasional 2026 SMK MARHAS Margahayu',
+      platform: EmbedPlatform.INSTAGRAM,
+      sourceUrl: 'https://www.instagram.com/reel/DgIDILtzPqa/',
+      caption:
+        'Momen kebersamaan dan apresiasi siswa kepada bapak dan ibu guru SMK Marhas Margahayu dalam memperingati Hari Guru Nasional 2026.',
+      targetPages: ['guru-staf', 'berita', 'galeri'],
+      sortOrder: 8,
+    },
+  ];
+
+  for (const reel of seedReels) {
+    await prisma.mediaEmbed.upsert({
+      where: { sourceUrl: reel.sourceUrl },
+      update: {
+        title: reel.title,
+        caption: reel.caption,
+        targetPages: reel.targetPages,
+        sortOrder: reel.sortOrder,
+      },
+      create: {
+        ...reel,
+        isActive: true,
+      },
+    });
+  }
+
+  // 19. Initial Audit Log
   const auditCount = await prisma.auditLog.count();
   if (auditCount === 0) {
     await prisma.auditLog.create({

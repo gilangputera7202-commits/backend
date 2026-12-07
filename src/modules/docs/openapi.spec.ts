@@ -210,10 +210,97 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
             authorRole: { type: 'string', maxLength: 150 },
             readTime: { type: 'string', maxLength: 40 },
             isFeatured: { type: 'boolean' },
+            videoUrl: {
+              type: 'string',
+              maxLength: 500,
+              description: 'URL video unggahan (/uploads/YYYY/MM/uuid.mp4|webm)',
+            },
+            embedUrl: {
+              type: 'string',
+              maxLength: 12000,
+              description:
+                'URL Instagram/YouTube/TikTok atau potongan HTML blockquote Instagram',
+            },
+            embedId: {
+              type: 'string',
+              maxLength: 100,
+              description: 'ID relasi MediaEmbed reusable dari Pustaka Embed',
+            },
             status: {
               type: 'string',
               enum: ['DRAFT', 'PUBLISHED', 'ARCHIVED'],
             },
+          },
+        },
+        CreateBkkPosterDto: {
+          type: 'object',
+          required: ['title', 'companyName', 'imageUrl'],
+          properties: {
+            title: { type: 'string', minLength: 3, maxLength: 200 },
+            companyName: { type: 'string', minLength: 2, maxLength: 180 },
+            category: {
+              type: 'string',
+              enum: ['LOWONGAN', 'MAGANG', 'CAMPUS_HIRING', 'INFO_BKK'],
+            },
+            imageUrl: { type: 'string', minLength: 3, maxLength: 500 },
+            caption: { type: 'string', maxLength: 2000 },
+            linkUrl: { type: 'string', maxLength: 500 },
+            isActive: { type: 'boolean' },
+            sortOrder: { type: 'integer' },
+          },
+        },
+        CreateMediaEmbedDto: {
+          type: 'object',
+          required: ['title', 'sourceUrl'],
+          properties: {
+            title: { type: 'string', minLength: 3, maxLength: 220 },
+            sourceUrl: {
+              type: 'string',
+              minLength: 5,
+              maxLength: 12000,
+              description:
+                'URL Instagram Reel/Post, YouTube, TikTok, path /uploads/... video, atau HTML blockquote Instagram',
+            },
+            caption: { type: 'string', maxLength: 4000 },
+            thumbnailUrl: { type: 'string', maxLength: 500 },
+            targetPages: {
+              type: 'array',
+              items: {
+                type: 'string',
+                enum: [
+                  'home',
+                  'berita',
+                  'pengumuman',
+                  'prestasi',
+                  'jurusan-pplg',
+                  'jurusan-teknik-mesin',
+                  'bursa-kerja',
+                  'ekstrakurikuler',
+                  'fasilitas',
+                  'galeri',
+                  'guru-staf',
+                ],
+              },
+            },
+            isActive: { type: 'boolean' },
+            sortOrder: { type: 'integer' },
+          },
+        },
+        MediaUploadPolicy: {
+          type: 'object',
+          required: [
+            'allowVideoUpload',
+            'maxVideoSizeMb',
+            'maxImageSizeMb',
+            'maxDocSizeMb',
+            'allowExternalEmbeds',
+          ],
+          properties: {
+            allowVideoUpload: { type: 'boolean', example: true },
+            maxVideoSizeMb: { type: 'integer', minimum: 1, maximum: 50, example: 25 },
+            maxImageSizeMb: { type: 'integer', minimum: 1, maximum: 20, example: 5 },
+            maxDocSizeMb: { type: 'integer', minimum: 1, maximum: 25, example: 10 },
+            allowExternalEmbeds: { type: 'boolean', example: true },
           },
         },
         CreateAchievementDto: {
@@ -532,6 +619,30 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
           responses: { '200': { description: 'Search results' } },
         },
       },
+      '/public/bkk-posters': {
+        get: {
+          tags: ['Public Portal'],
+          summary:
+            'Daftar poster lowongan kerja BKK aktif (maks 10 poster) untuk etalase atas /bursa-kerja',
+          responses: { '200': { description: 'Active BKK posters list' } },
+        },
+      },
+      '/public/embeds': {
+        get: {
+          tags: ['Public Portal'],
+          summary:
+            'Daftar embed media reusable (Instagram Reels, YouTube, TikTok, Video Upload) berdasarkan target halaman',
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', example: 'berita' },
+            },
+          ],
+          responses: { '200': { description: 'Active reusable media embeds list' } },
+        },
+      },
       '/public/bkk-jobs/{slugOrId}/apply': {
         post: {
           tags: ['Public Portal'],
@@ -747,11 +858,116 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
           responses: { '201': { description: 'Teacher created' } },
         },
       },
+      '/admin/bkk-posters': {
+        get: {
+          tags: ['Admin BKK'],
+          summary: 'Daftar seluruh poster lowongan BKK (4-10 etalase aktif)',
+          security: [{ bearerAuth: [] }],
+          responses: { '200': { description: 'BKK posters list' } },
+        },
+        post: {
+          tags: ['Admin BKK'],
+          summary:
+            'Tambah poster lowongan BKK baru (dibatasi maksimal 10 poster aktif)',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CreateBkkPosterDto' },
+              },
+            },
+          },
+          responses: { '201': { description: 'BKK poster created' } },
+        },
+      },
+      '/admin/bkk-posters/{id}': {
+        patch: {
+          tags: ['Admin BKK'],
+          summary: 'Perbarui poster lowongan BKK atau status aktif/urutan',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'BKK poster updated' } },
+        },
+        delete: {
+          tags: ['Admin BKK'],
+          summary: 'Hapus poster lowongan BKK',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'BKK poster deleted' } },
+        },
+      },
+      '/admin/embeds': {
+        get: {
+          tags: ['Admin Media Drive'],
+          summary:
+            'Daftar Pustaka Embed reusable (Instagram/YouTube/TikTok/Video) beserta jumlah pemakaian artikel',
+          security: [{ bearerAuth: [] }],
+          responses: { '200': { description: 'Reusable embeds list' } },
+        },
+        post: {
+          tags: ['Admin Media Drive'],
+          summary:
+            'Simpan embed baru ke Pustaka Embed (mendukung tempel URL langsung atau kode HTML blockquote Instagram)',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CreateMediaEmbedDto' },
+              },
+            },
+          },
+          responses: { '201': { description: 'Reusable embed created' } },
+        },
+      },
+      '/admin/embeds/{id}': {
+        patch: {
+          tags: ['Admin Media Drive'],
+          summary: 'Perbarui caption, halaman target, atau status aktif embed reusable',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Reusable embed updated' } },
+        },
+        delete: {
+          tags: ['Admin Media Drive'],
+          summary: 'Hapus item dari Pustaka Embed reusable',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Reusable embed deleted' } },
+        },
+      },
+      '/admin/media/policy': {
+        get: {
+          tags: ['Admin Media Drive'],
+          summary:
+            'Baca kebijakan pengaman unggahan media (toggle video, batas MB video/gambar/PDF, toggle embed eksternal)',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'Active media upload policy',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/MediaUploadPolicy' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/admin/media/upload': {
         post: {
           tags: ['Admin Media Drive'],
           summary:
-            'Unggah gambar (auto-WebP <=1920px) atau dokumen PDF ke Pustaka Media',
+            'Unggah gambar (auto-WebP <=1920px), PDF, atau video MP4/WebM (mengikuti kebijakan pengaman Pengaturan)',
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -774,7 +990,7 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
       '/admin/media/library': {
         get: {
           tags: ['Admin Media Drive'],
-          summary: 'Query paginasi & filter Pustaka Media Drive',
+          summary: 'Query paginasi & filter Pustaka Media Drive (termasuk video)',
           security: [{ bearerAuth: [] }],
           parameters: [
             { name: 'q', in: 'query', schema: { type: 'string' } },
@@ -782,7 +998,7 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
             {
               name: 'type',
               in: 'query',
-              schema: { type: 'string', enum: ['all', 'image', 'pdf'] },
+              schema: { type: 'string', enum: ['all', 'image', 'pdf', 'video'] },
             },
             { name: 'skip', in: 'query', schema: { type: 'integer' } },
             { name: 'take', in: 'query', schema: { type: 'integer' } },
@@ -841,6 +1057,16 @@ export function buildOpenApiDocument(publicBackendUrl: string) {
             },
           },
           responses: { '201': { description: 'ApiDocDocument stored' } },
+        },
+      },
+      '/docs': {
+        get: {
+          tags: ['Public'],
+          summary:
+            'Halaman Interaktif Swagger UI OpenAPI 3.1 (tujuan redirect dari root /)',
+          responses: {
+            '200': { description: 'Interactive Swagger UI HTML' },
+          },
         },
       },
       '/admin/docs/markdown': {

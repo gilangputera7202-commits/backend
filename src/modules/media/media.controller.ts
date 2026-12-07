@@ -25,11 +25,16 @@ import { MediaService } from './media.service';
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
 
+  @Get('policy')
+  async getPolicy() {
+    return this.mediaService.getUploadPolicy();
+  }
+
   @Post('upload')
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: 50 * 1024 * 1024 },
     }),
   )
   async upload(
@@ -50,7 +55,7 @@ export class MediaController {
   async library(
     @Query('q') q?: string,
     @Query('folder') folder?: string,
-    @Query('type') type?: 'all' | 'image' | 'pdf',
+    @Query('type') type?: 'all' | 'image' | 'pdf' | 'video',
     @Query('skip') skip?: string,
     @Query('take') take?: string,
   ) {

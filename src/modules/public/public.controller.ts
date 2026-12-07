@@ -105,6 +105,16 @@ export class PublicController {
     return this.publicService.getProgramBySlug(slug);
   }
 
+  @Get('bkk-posters')
+  getBkkPosters() {
+    return this.publicService.getBkkPosters();
+  }
+
+  @Get('embeds')
+  getMediaEmbeds(@Query('page') page?: string) {
+    return this.publicService.getMediaEmbeds(page);
+  }
+
   @Get('bkk-jobs')
   getBkkJobs(
     @Query('major') major?: string,

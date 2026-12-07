@@ -4,6 +4,7 @@ import {
   AnnouncementCategory,
   AnnouncementPriority,
   ApplicationStatus,
+  BkkPosterCategory,
   InquiryStatus,
   JobMajor,
   JobStatus,
@@ -316,6 +317,21 @@ export class CreateNewsDto {
   isFeatured?: boolean;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  videoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12000)
+  embedUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  embedId?: string;
+
+  @IsOptional()
   @IsEnum(PublishStatus)
   status?: PublishStatus;
 }
@@ -362,6 +378,21 @@ export class PatchNewsDto {
   @IsOptional()
   @IsBoolean()
   isFeatured?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  videoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12000)
+  embedUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  embedId?: string;
 
   @IsOptional()
   @IsEnum(PublishStatus)
@@ -1389,4 +1420,162 @@ export class PatchAdminUserDto {
   @MinLength(8)
   @MaxLength(128)
   password?: string;
+}
+
+// 16. BKK Job Posters (4-10 Showcase Grid on /bursa-kerja)
+export class CreateBkkPosterDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  title!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(180)
+  companyName!: string;
+
+  @IsOptional()
+  @IsEnum(BkkPosterCategory)
+  category?: BkkPosterCategory;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  imageUrl!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  caption?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  linkUrl?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
+}
+
+export class PatchBkkPosterDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(180)
+  companyName?: string;
+
+  @IsOptional()
+  @IsEnum(BkkPosterCategory)
+  category?: BkkPosterCategory;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  caption?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  linkUrl?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
+}
+
+// 17. Reusable Media Embeds (Instagram Reels, YouTube, TikTok, Uploaded Video)
+export class CreateMediaEmbedDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(220)
+  title!: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(12000)
+  sourceUrl!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  caption?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  thumbnailUrl?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetPages?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
+}
+
+export class PatchMediaEmbedDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(220)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(5)
+  @MaxLength(12000)
+  sourceUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  caption?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  thumbnailUrl?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  targetPages?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
 }

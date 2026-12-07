@@ -301,6 +301,9 @@ model NewsArticle {
   readTime    String        @default("4 mnt baca") @map("read_time") @db.VarChar(40)
   isFeatured  Boolean       @default(false) @map("is_featured")
   viewsCount  Int           @default(0) @map("views_count")
+  videoUrl    String?       @map("video_url") @db.VarChar(500)
+  embedUrl    String?       @map("embed_url") @db.VarChar(500)
+  embedId     String?       @map("embed_id")
   status      PublishStatus @default(PUBLISHED)
   publishedAt DateTime      @default(now()) @map("published_at")
   authorId    String?       @map("author_id")
@@ -308,10 +311,12 @@ model NewsArticle {
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
   author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  mediaEmbed  MediaEmbed?   @relation(fields: [embedId], references: [id], onDelete: SetNull)
 
   @@index([status, publishedAt])
   @@index([status, isFeatured, publishedAt])
   @@index([category, status])
+  @@index([embedId])
   @@map("news_articles")
 }
 
@@ -575,4 +580,55 @@ enum extracurriculars_status {
   DRAFT
   PUBLISHED
   ARCHIVED
+}
+
+enum BkkPosterCategory {
+  LOWONGAN
+  MAGANG
+  CAMPUS_HIRING
+  INFO_BKK
+}
+
+enum EmbedPlatform {
+  INSTAGRAM
+  YOUTUBE
+  TIKTOK
+  VIDEO_UPLOAD
+}
+
+model BkkPoster {
+  id          String            @id @default(cuid())
+  title       String            @db.VarChar(200)
+  companyName String            @map("company_name") @db.VarChar(180)
+  category    BkkPosterCategory @default(LOWONGAN)
+  imageUrl    String            @map("image_url") @db.VarChar(500)
+  caption     String?           @db.Text
+  linkUrl     String?           @map("link_url") @db.VarChar(500)
+  isActive    Boolean           @default(true) @map("is_active")
+  sortOrder   Int               @default(0) @map("sort_order")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("bkk_posters")
+}
+
+model MediaEmbed {
+  id           String        @id @default(cuid())
+  title        String        @db.VarChar(220)
+  platform     EmbedPlatform @default(INSTAGRAM)
+  sourceUrl    String        @unique @map("source_url") @db.VarChar(500)
+  caption      String?       @db.Text
+  thumbnailUrl String?       @map("thumbnail_url") @db.VarChar(500)
+  targetPages  Json          @map("target_pages")
+  isActive     Boolean       @default(true) @map("is_active")
+  sortOrder    Int           @default(0) @map("sort_order")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  newsArticles NewsArticle[]
+
+  @@index([isActive, sortOrder])
+  @@index([platform, isActive])
+  @@map("media_embeds")
 }

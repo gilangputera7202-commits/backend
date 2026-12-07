@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AdminRole } from '@prisma/client';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -31,11 +31,76 @@ export class PublicDocsController {
   constructor(private readonly docsService: DocsService) {}
 
   @Public()
+  @Get()
+  getSwaggerUi(@Res() res: Response) {
+    const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMK Marhas Margahayu API - Swagger OpenAPI 3.1</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css" />
+  <style>
+    body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    .swagger-ui .topbar { background-color: #0b2340; padding: 12px 20px; }
+    .swagger-ui .topbar .download-url-wrapper { display: none; }
+    .marhas-banner { background: #0b2340; color: #fff; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .marhas-banner h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .marhas-banner p { margin: 2px 0 0; font-size: 12px; color: #cbd5e1; }
+    .marhas-banner a { color: #0b2340; background: #fff; text-decoration: none; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="marhas-banner">
+    <div>
+      <h1>SMK Marhas Margahayu - OpenAPI 3.1 Swagger UI</h1>
+      <p>Dokumentasi interaktif REST API Publik &amp; Admin CMS</p>
+    </div>
+    <a href="/api/v1/docs/openapi.json" target="_blank" rel="noopener">Unduh openapi.json</a>
+  </div>
+  <div id="swagger-ui"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
+  <script>
+    window.addEventListener('load', function () {
+      window.ui = SwaggerUIBundle({
+        url: '/api/v1/docs/openapi.json',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        persistAuthorization: true,
+        displayRequestDuration: true,
+        filter: true,
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: 'BaseLayout'
+      });
+    });
+  </script>
+</body>
+</html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(html);
+  }
+
+  @Public()
   @Get('openapi.json')
-  getOpenApiJson(@Res() res: Response) {
-    const spec = this.docsService.getOpenApiSpec();
+  getOpenApiJson(@Req() req: Request, @Res() res: Response) {
+    const spec = this.docsService.getOpenApiSpec() as {
+      servers?: Array<{ url: string; description: string }>;
+      [key: string]: unknown;
+    };
+    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+    const host = req.get('host');
+    const dynamicServers = host
+      ? [
+          {
+            url: `${proto}://${host}/api/v1`,
+            description: 'Active Server',
+          },
+          ...(spec.servers || []).filter((s) => !s.url.includes(host)),
+        ]
+      : spec.servers;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.status(200).json(spec);
+    res.status(200).json({ ...spec, servers: dynamicServers });
   }
 }
 

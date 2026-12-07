@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   AchievementLevel,
   AnnouncementCategory,
+  EmbedPlatform,
   JobMajor,
   JobStatus,
   JobType,
@@ -452,20 +453,78 @@ export class PublicService {
       if (sort === 'oldest') orderBy = { publishedAt: 'asc' };
       if (sort === 'popular') orderBy = { viewsCount: 'desc' };
 
-      return this.prisma.newsArticle.findMany({
+      const allowExternal = await this.isExternalEmbedAllowed();
+      const rows = await this.prisma.newsArticle.findMany({
         where,
+        include: {
+          mediaEmbed: {
+            select: {
+              id: true,
+              title: true,
+              platform: true,
+              sourceUrl: true,
+              caption: true,
+              thumbnailUrl: true,
+              isActive: true,
+            },
+          },
+        },
         orderBy,
       });
+
+      return rows.map((article) => ({
+        ...article,
+        embedUrl:
+          allowExternal || article.embedUrl?.startsWith('/uploads/')
+            ? article.embedUrl
+            : null,
+        mediaEmbed:
+          article.mediaEmbed &&
+          article.mediaEmbed.isActive &&
+          (allowExternal ||
+            article.mediaEmbed.platform === EmbedPlatform.VIDEO_UPLOAD)
+            ? article.mediaEmbed
+            : null,
+      }));
     });
+  }
+
+  private async isExternalEmbedAllowed(): Promise<boolean> {
+    const row = await this.prisma.schoolSetting.findUnique({
+      where: { key: 'media_upload_policy' },
+      select: { value: true },
+    });
+    if (!row || typeof row.value !== 'object' || row.value === null) {
+      return true;
+    }
+    const raw = row.value as Record<string, unknown>;
+    return typeof raw.allowExternalEmbeds === 'boolean'
+      ? raw.allowExternalEmbeds
+      : true;
   }
 
   async getNewsBySlug(slug: string) {
     const article = await this.prisma.newsArticle.findFirst({
       where: { slug, status: PublishStatus.PUBLISHED },
+      include: {
+        mediaEmbed: {
+          select: {
+            id: true,
+            title: true,
+            platform: true,
+            sourceUrl: true,
+            caption: true,
+            thumbnailUrl: true,
+            isActive: true,
+          },
+        },
+      },
     });
     if (!article) {
       throw new NotFoundException('Artikel berita tidak ditemukan.');
     }
+
+    const allowExternal = await this.isExternalEmbedAllowed();
 
     // Increment view counter & daily analytics in background
     void this.prisma.newsArticle
@@ -476,7 +535,59 @@ export class PublicService {
       .catch(() => undefined);
     void this.recordAnalyticsHit('news_reads');
 
-    return article;
+    const safeEmbedUrl =
+      allowExternal || article.embedUrl?.startsWith('/uploads/')
+        ? article.embedUrl
+        : null;
+    const safeMediaEmbed =
+      article.mediaEmbed &&
+      article.mediaEmbed.isActive &&
+      (allowExternal ||
+        article.mediaEmbed.platform === EmbedPlatform.VIDEO_UPLOAD)
+        ? article.mediaEmbed
+        : null;
+
+    return {
+      ...article,
+      embedUrl: safeEmbedUrl,
+      mediaEmbed: safeMediaEmbed,
+    };
+  }
+
+  async getBkkPosters() {
+    return this.cache.getOrSet('public:bkk-posters', 60_000, async () =>
+      this.prisma.bkkPoster.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+        take: 10,
+      }),
+    );
+  }
+
+  async getMediaEmbeds(page?: string) {
+    const pageKey = (page || '').trim().toLowerCase();
+    const cacheKey = `public:embeds:${pageKey || 'all'}`;
+    return this.cache.getOrSet(cacheKey, 60_000, async () => {
+      const allowExternal = await this.isExternalEmbedAllowed();
+      const rows = await this.prisma.mediaEmbed.findMany({
+        where: {
+          isActive: true,
+          ...(!allowExternal ? { platform: EmbedPlatform.VIDEO_UPLOAD } : {}),
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      });
+
+      if (!pageKey) {
+        return rows;
+      }
+
+      return rows.filter((item) => {
+        const targets = Array.isArray(item.targetPages)
+          ? item.targetPages.map((entry) => String(entry).toLowerCase())
+          : [];
+        return targets.includes(pageKey);
+      });
+    });
   }
 
   async getPrograms() {

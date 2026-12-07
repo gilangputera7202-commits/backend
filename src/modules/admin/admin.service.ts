@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   ApplicationStatus,
+  BkkPosterCategory,
   InquiryStatus,
   JobStatus,
   Prisma,
@@ -15,6 +16,10 @@ import { AuditService } from '../../common/services/audit.service';
 import { AppCacheService } from '../../common/services/cache.service';
 import { AuthenticatedUser } from '../../common/types/auth-user.interface';
 import {
+  normalizeEmbedSource,
+  sanitizeTargetPages,
+} from '../../common/utils/embed.util';
+import {
   sanitizePlainText,
   sanitizeRichHtml,
 } from '../../common/utils/sanitize.util';
@@ -24,10 +29,12 @@ import {
   CreateAchievementDto,
   CreateAdminUserDto,
   CreateBkkJobDto,
+  CreateBkkPosterDto,
   CreateExtracurricularDto,
   CreateFacilityDto,
   CreateFaqDto,
   CreateGalleryDto,
+  CreateMediaEmbedDto,
   CreateNewsDto,
   CreatePartnerDto,
   CreateProgramProjectDto,
@@ -38,11 +45,13 @@ import {
   PatchAnnouncementDto,
   PatchBkkApplicationDto,
   PatchBkkJobDto,
+  PatchBkkPosterDto,
   PatchExtracurricularDto,
   PatchFacilityDto,
   PatchFaqDto,
   PatchGalleryDto,
   PatchInquiryDto,
+  PatchMediaEmbedDto,
   PatchNewsDto,
   PatchPartnerDto,
   PatchProgramDto,
@@ -576,6 +585,17 @@ export class AdminCmsService {
   // ==================== 3. NEWS ARTICLES ====================
   async listNews() {
     return this.prisma.newsArticle.findMany({
+      include: {
+        mediaEmbed: {
+          select: {
+            id: true,
+            title: true,
+            platform: true,
+            sourceUrl: true,
+            isActive: true,
+          },
+        },
+      },
       orderBy: [{ publishedAt: 'desc' }],
     });
   }
@@ -588,6 +608,23 @@ export class AdminCmsService {
         ),
       dto.title,
     );
+
+    const normalizedEmbedUrl = dto.embedUrl?.trim()
+      ? normalizeEmbedSource(dto.embedUrl).sourceUrl
+      : null;
+
+    if (dto.embedId?.trim()) {
+      const exists = await this.prisma.mediaEmbed.findUnique({
+        where: { id: dto.embedId.trim() },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new BadRequestException(
+          'Embed dari Pustaka Embed yang dipilih tidak ditemukan.',
+        );
+      }
+    }
+
     const created = await this.prisma.newsArticle.create({
       data: {
         slug,
@@ -604,8 +641,22 @@ export class AdminCmsService {
           : 'Redaksi SMK Marhas',
         readTime: dto.readTime || '4 mnt baca',
         isFeatured: dto.isFeatured ?? false,
+        videoUrl: dto.videoUrl?.trim() || null,
+        embedUrl: normalizedEmbedUrl,
+        embedId: dto.embedId?.trim() || null,
         status: dto.status ?? PublishStatus.PUBLISHED,
         authorId: user.id,
+      },
+      include: {
+        mediaEmbed: {
+          select: {
+            id: true,
+            title: true,
+            platform: true,
+            sourceUrl: true,
+            isActive: true,
+          },
+        },
       },
     });
     await this.afterWrite({
@@ -625,6 +676,25 @@ export class AdminCmsService {
     user: AuthenticatedUser,
     ip?: string,
   ) {
+    let normalizedEmbedUrl: string | null | undefined = undefined;
+    if (dto.embedUrl !== undefined) {
+      normalizedEmbedUrl = dto.embedUrl.trim()
+        ? normalizeEmbedSource(dto.embedUrl).sourceUrl
+        : null;
+    }
+
+    if (dto.embedId !== undefined && dto.embedId.trim()) {
+      const exists = await this.prisma.mediaEmbed.findUnique({
+        where: { id: dto.embedId.trim() },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new BadRequestException(
+          'Embed dari Pustaka Embed yang dipilih tidak ditemukan.',
+        );
+      }
+    }
+
     const updated = await this.prisma.newsArticle.update({
       where: { id },
       data: {
@@ -645,7 +715,27 @@ export class AdminCmsService {
         ...(dto.authorRole !== undefined ? { authorRole: dto.authorRole } : {}),
         ...(dto.readTime !== undefined ? { readTime: dto.readTime } : {}),
         ...(dto.isFeatured !== undefined ? { isFeatured: dto.isFeatured } : {}),
+        ...(dto.videoUrl !== undefined
+          ? { videoUrl: dto.videoUrl.trim() || null }
+          : {}),
+        ...(normalizedEmbedUrl !== undefined
+          ? { embedUrl: normalizedEmbedUrl }
+          : {}),
+        ...(dto.embedId !== undefined
+          ? { embedId: dto.embedId.trim() || null }
+          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+      include: {
+        mediaEmbed: {
+          select: {
+            id: true,
+            title: true,
+            platform: true,
+            sourceUrl: true,
+            isActive: true,
+          },
+        },
       },
     });
     await this.afterWrite({
@@ -1893,7 +1983,258 @@ export class AdminCmsService {
     return { deleted: true, id };
   }
 
-  // ==================== 16. AUDIT LOGS ====================
+  // ==================== 16. BKK POSTERS (4-10 SHOWCASE) ====================
+  async listBkkPosters() {
+    return this.prisma.bkkPoster.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createBkkPoster(
+    dto: CreateBkkPosterDto,
+    user: AuthenticatedUser,
+    ip?: string,
+  ) {
+    const willBeActive = dto.isActive ?? true;
+    if (willBeActive) {
+      const activeCount = await this.prisma.bkkPoster.count({
+        where: { isActive: true },
+      });
+      if (activeCount >= 10) {
+        throw new BadRequestException(
+          'Maksimal 10 poster lowongan BKK aktif yang dapat dipajang secara bersamaan. Nonaktifkan atau hapus salah satu poster terlebih dahulu.',
+        );
+      }
+    }
+
+    const created = await this.prisma.bkkPoster.create({
+      data: {
+        title: sanitizePlainText(dto.title),
+        companyName: sanitizePlainText(dto.companyName),
+        category: dto.category ?? BkkPosterCategory.LOWONGAN,
+        imageUrl: dto.imageUrl.trim(),
+        caption: dto.caption ? sanitizePlainText(dto.caption) : null,
+        linkUrl: dto.linkUrl?.trim() || null,
+        isActive: willBeActive,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+    });
+
+    await this.afterWrite({
+      user,
+      action: 'CREATE_BKK_POSTER',
+      entity: 'bkk_posters',
+      entityId: created.id,
+      summary: `Menambahkan poster lowongan BKK "${created.title}" (${created.companyName})`,
+      ip,
+    });
+    return created;
+  }
+
+  async updateBkkPoster(
+    id: string,
+    dto: PatchBkkPosterDto,
+    user: AuthenticatedUser,
+    ip?: string,
+  ) {
+    const existing = await this.prisma.bkkPoster.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Poster lowongan BKK tidak ditemukan.');
+    }
+
+    if (dto.isActive === true && !existing.isActive) {
+      const activeCount = await this.prisma.bkkPoster.count({
+        where: { isActive: true },
+      });
+      if (activeCount >= 10) {
+        throw new BadRequestException(
+          'Maksimal 10 poster lowongan BKK aktif yang dapat dipajang secara bersamaan. Nonaktifkan poster lain terlebih dahulu.',
+        );
+      }
+    }
+
+    const updated = await this.prisma.bkkPoster.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined
+          ? { title: sanitizePlainText(dto.title) }
+          : {}),
+        ...(dto.companyName !== undefined
+          ? { companyName: sanitizePlainText(dto.companyName) }
+          : {}),
+        ...(dto.category !== undefined ? { category: dto.category } : {}),
+        ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl.trim() } : {}),
+        ...(dto.caption !== undefined
+          ? { caption: dto.caption ? sanitizePlainText(dto.caption) : null }
+          : {}),
+        ...(dto.linkUrl !== undefined
+          ? { linkUrl: dto.linkUrl?.trim() || null }
+          : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+      },
+    });
+
+    await this.afterWrite({
+      user,
+      action: 'UPDATE_BKK_POSTER',
+      entity: 'bkk_posters',
+      entityId: updated.id,
+      summary: `Memperbarui poster lowongan BKK "${updated.title}"`,
+      ip,
+    });
+    return updated;
+  }
+
+  async deleteBkkPoster(id: string, user: AuthenticatedUser, ip?: string) {
+    const deleted = await this.prisma.bkkPoster.delete({ where: { id } });
+    await this.afterWrite({
+      user,
+      action: 'DELETE_BKK_POSTER',
+      entity: 'bkk_posters',
+      entityId: id,
+      summary: `Menghapus poster lowongan BKK "${deleted.title}"`,
+      ip,
+    });
+    return { deleted: true, id };
+  }
+
+  // ==================== 17. REUSABLE MEDIA EMBEDS ====================
+  async listMediaEmbeds() {
+    return this.prisma.mediaEmbed.findMany({
+      include: {
+        _count: { select: { newsArticles: true } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createMediaEmbed(
+    dto: CreateMediaEmbedDto,
+    user: AuthenticatedUser,
+    ip?: string,
+  ) {
+    const { sourceUrl, platform } = normalizeEmbedSource(dto.sourceUrl);
+    const duplicate = await this.prisma.mediaEmbed.findUnique({
+      where: { sourceUrl },
+      select: { id: true, title: true },
+    });
+    if (duplicate) {
+      throw new BadRequestException(
+        `Tautan embed ini sudah tersimpan di Pustaka Embed ("${duplicate.title}"). Gunakan fitur pilih ulang (re-use) atau edit halaman tujuan pada item tersebut.`,
+      );
+    }
+
+    const targetPages = sanitizeTargetPages(dto.targetPages);
+    const created = await this.prisma.mediaEmbed.create({
+      data: {
+        title: sanitizePlainText(dto.title),
+        platform,
+        sourceUrl,
+        caption: dto.caption ? sanitizePlainText(dto.caption) : null,
+        thumbnailUrl: dto.thumbnailUrl?.trim() || null,
+        targetPages,
+        isActive: dto.isActive ?? true,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+      include: {
+        _count: { select: { newsArticles: true } },
+      },
+    });
+
+    await this.afterWrite({
+      user,
+      action: 'CREATE_MEDIA_EMBED',
+      entity: 'media_embeds',
+      entityId: created.id,
+      summary: `Menambahkan embed reusable "${created.title}" (${created.platform})`,
+      ip,
+    });
+    return created;
+  }
+
+  async updateMediaEmbed(
+    id: string,
+    dto: PatchMediaEmbedDto,
+    user: AuthenticatedUser,
+    ip?: string,
+  ) {
+    const existing = await this.prisma.mediaEmbed.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Data Pustaka Embed tidak ditemukan.');
+    }
+
+    let nextSourceUrl: string | undefined;
+    let nextPlatform = existing.platform;
+    if (dto.sourceUrl !== undefined) {
+      const normalized = normalizeEmbedSource(dto.sourceUrl);
+      nextSourceUrl = normalized.sourceUrl;
+      nextPlatform = normalized.platform;
+
+      if (nextSourceUrl !== existing.sourceUrl) {
+        const duplicate = await this.prisma.mediaEmbed.findUnique({
+          where: { sourceUrl: nextSourceUrl },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new BadRequestException(
+            'Tautan embed tujuan sudah terdaftar pada entri Pustaka Embed lain.',
+          );
+        }
+      }
+    }
+
+    const updated = await this.prisma.mediaEmbed.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined
+          ? { title: sanitizePlainText(dto.title) }
+          : {}),
+        ...(nextSourceUrl !== undefined
+          ? { sourceUrl: nextSourceUrl, platform: nextPlatform }
+          : {}),
+        ...(dto.caption !== undefined
+          ? { caption: dto.caption ? sanitizePlainText(dto.caption) : null }
+          : {}),
+        ...(dto.thumbnailUrl !== undefined
+          ? { thumbnailUrl: dto.thumbnailUrl?.trim() || null }
+          : {}),
+        ...(dto.targetPages !== undefined
+          ? { targetPages: sanitizeTargetPages(dto.targetPages) }
+          : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+      },
+      include: {
+        _count: { select: { newsArticles: true } },
+      },
+    });
+
+    await this.afterWrite({
+      user,
+      action: 'UPDATE_MEDIA_EMBED',
+      entity: 'media_embeds',
+      entityId: updated.id,
+      summary: `Memperbarui embed reusable "${updated.title}"`,
+      ip,
+    });
+    return updated;
+  }
+
+  async deleteMediaEmbed(id: string, user: AuthenticatedUser, ip?: string) {
+    const deleted = await this.prisma.mediaEmbed.delete({ where: { id } });
+    await this.afterWrite({
+      user,
+      action: 'DELETE_MEDIA_EMBED',
+      entity: 'media_embeds',
+      entityId: id,
+      summary: `Menghapus embed reusable "${deleted.title}"`,
+      ip,
+    });
+    return { deleted: true, id };
+  }
+
+  // ==================== 18. AUDIT LOGS ====================
   async listAuditLogs(limit = 60) {
     const take = Math.min(Math.max(limit, 1), 200);
     return this.prisma.auditLog.findMany({
