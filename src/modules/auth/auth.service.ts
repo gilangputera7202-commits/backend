@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { AuditService } from '../../common/services/audit.service';
 import { AuthenticatedUser } from '../../common/types/auth-user.interface';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -42,6 +42,31 @@ export class AuthService {
       timeCost: 2,
       parallelism: 1,
     });
+  }
+
+  /**
+   * High-entropy 320-bit CSPRNG refresh tokens use constant-time SHA-256 instead of
+   * a second 19 MB Argon2id pass, cutting login & refresh CPU latency on shared VMs
+   * while remaining backward-compatible with legacy $argon2 session hashes.
+   */
+  private hashRefreshToken(rawSecret: string): string {
+    return `sha256:${createHash('sha256').update(rawSecret).digest('hex')}`;
+  }
+
+  private async verifyRefreshToken(
+    storedHash: string,
+    rawSecret: string,
+  ): Promise<boolean> {
+    if (storedHash.startsWith('sha256:')) {
+      const expectedHex = storedHash.slice(7);
+      const actualHex = createHash('sha256').update(rawSecret).digest('hex');
+      if (expectedHex.length !== actualHex.length) return false;
+      return timingSafeEqual(
+        Buffer.from(expectedHex, 'utf8'),
+        Buffer.from(actualHex, 'utf8'),
+      );
+    }
+    return argon2.verify(storedHash, rawSecret);
   }
 
   async login(
@@ -94,41 +119,41 @@ export class AuthService {
       throw new UnauthorizedException('Email atau kata sandi tidak valid.');
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginCount: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-      },
-    });
-
-    const session = await this.issueSessionTokens(
-      {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-      },
-      ipAddress,
-      userAgent,
-    );
-
-    await this.auditService.record({
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-      },
-      action: 'AUTH_LOGIN_SUCCESS',
-      entity: 'users',
-      entityId: user.id,
-      summary: `${user.fullName} (${user.role}) berhasil masuk ke Dashboard Admin.`,
-      ipAddress,
-      userAgent,
-    });
+    const [, session] = await Promise.all([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(),
+        },
+      }),
+      this.issueSessionTokens(
+        {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          role: user.role,
+          avatarUrl: user.avatarUrl,
+        },
+        ipAddress,
+        userAgent,
+      ),
+      this.auditService.record({
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          role: user.role,
+        },
+        action: 'AUTH_LOGIN_SUCCESS',
+        entity: 'users',
+        entityId: user.id,
+        summary: `${user.fullName} (${user.role}) berhasil masuk ke Dashboard Admin.`,
+        ipAddress,
+        userAgent,
+      }),
+    ]);
 
     return session;
   }
@@ -162,7 +187,7 @@ export class AuthService {
       );
     }
 
-    const validSecret = await argon2.verify(
+    const validSecret = await this.verifyRefreshToken(
       sessionRecord.refreshTokenHash,
       rawSecret,
     );
@@ -177,23 +202,26 @@ export class AuthService {
       );
     }
 
-    // Rotate refresh session
-    await this.prisma.adminSession.update({
-      where: { id: sessionRecord.id },
-      data: { revokedAt: new Date() },
-    });
+    // Rotate refresh session & issue new tokens in parallel
+    const [, nextSession] = await Promise.all([
+      this.prisma.adminSession.update({
+        where: { id: sessionRecord.id },
+        data: { revokedAt: new Date() },
+      }),
+      this.issueSessionTokens(
+        {
+          id: sessionRecord.user.id,
+          email: sessionRecord.user.email,
+          fullName: sessionRecord.user.fullName,
+          role: sessionRecord.user.role,
+          avatarUrl: sessionRecord.user.avatarUrl,
+        },
+        ipAddress,
+        userAgent,
+      ),
+    ]);
 
-    return this.issueSessionTokens(
-      {
-        id: sessionRecord.user.id,
-        email: sessionRecord.user.email,
-        fullName: sessionRecord.user.fullName,
-        role: sessionRecord.user.role,
-        avatarUrl: sessionRecord.user.avatarUrl,
-      },
-      ipAddress,
-      userAgent,
-    );
+    return nextSession;
   }
 
   async logout(
@@ -355,31 +383,32 @@ export class AuthService {
     const refreshDays =
       this.configService.get<number>('JWT_REFRESH_EXPIRES_DAYS') || 7;
 
-    const accessToken = await this.jwtService.signAsync(
-      {
-        sub: user.id,
-        email: user.email,
-        role: user.role,
-      },
-      {
-        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
-        expiresIn: expiresIn as `${number}m`,
-      },
-    );
-
     const rawRefreshSecret = randomBytes(40).toString('hex');
-    const refreshTokenHash = await this.hashSecret(rawRefreshSecret);
+    const refreshTokenHash = this.hashRefreshToken(rawRefreshSecret);
     const expiresAt = new Date(Date.now() + refreshDays * 24 * 60 * 60 * 1000);
 
-    const createdSession = await this.prisma.adminSession.create({
-      data: {
-        userId: user.id,
-        refreshTokenHash,
-        ipAddress: ipAddress?.slice(0, 64) ?? null,
-        userAgent: userAgent?.slice(0, 500) ?? null,
-        expiresAt,
-      },
-    });
+    const [accessToken, createdSession] = await Promise.all([
+      this.jwtService.signAsync(
+        {
+          sub: user.id,
+          email: user.email,
+          role: user.role,
+        },
+        {
+          secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+          expiresIn: expiresIn as `${number}m`,
+        },
+      ),
+      this.prisma.adminSession.create({
+        data: {
+          userId: user.id,
+          refreshTokenHash,
+          ipAddress: ipAddress?.slice(0, 64) ?? null,
+          userAgent: userAgent?.slice(0, 500) ?? null,
+          expiresAt,
+        },
+      }),
+    ]);
 
     return {
       accessToken,

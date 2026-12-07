@@ -93,227 +93,248 @@ export class AdminCmsService {
 
   // ==================== DASHBOARD STATS ====================
   async getDashboardStats() {
-    const [
-      announcementsCount,
-      announcementsTotal,
-      achievementsCount,
-      achievementsTotal,
-      newsCount,
-      newsTotal,
-      programsCount,
-      projectsCount,
-      openJobsCount,
-      jobsTotal,
-      totalApplicationsCount,
-      newApplicationsCount,
-      teachersCount,
-      facilitiesCount,
-      extracurricularsCount,
-      galleriesCount,
-      partnersCount,
-      testimonialsCount,
-      faqsCount,
-      unreadInquiriesCount,
-      totalInquiriesCount,
-      mediaAgg,
-      newsViewsAgg,
-      recentInquiries,
-      recentApplications,
-      recentAuditLogs,
-      analyticsRows,
-    ] = await Promise.all([
-      this.prisma.announcement.count({
-        where: { status: PublishStatus.PUBLISHED },
-      }),
-      this.prisma.announcement.count(),
-      this.prisma.achievement.count({
-        where: { status: PublishStatus.PUBLISHED },
-      }),
-      this.prisma.achievement.count(),
-      this.prisma.newsArticle.count({
-        where: { status: PublishStatus.PUBLISHED },
-      }),
-      this.prisma.newsArticle.count(),
-      this.prisma.program.count({ where: { isActive: true } }),
-      this.prisma.programProject.count(),
-      this.prisma.bkkJob.count({ where: { status: JobStatus.OPEN } }),
-      this.prisma.bkkJob.count(),
-      this.prisma.bkkApplication.count(),
-      this.prisma.bkkApplication.count({
-        where: { status: ApplicationStatus.NEW },
-      }),
-      this.prisma.teacherStaff.count({ where: { isActive: true } }),
-      this.prisma.facility.count({ where: { isActive: true } }),
-      this.prisma.extracurricular.count({ where: { isActive: true } }),
-      this.prisma.galleryItem.count(),
-      this.prisma.industryPartner.count({ where: { isFeatured: true } }),
-      this.prisma.testimonial.count({ where: { isActive: true } }),
-      this.prisma.faq.count({ where: { isActive: true } }),
-      this.prisma.contactInquiry.count({
-        where: { status: InquiryStatus.UNREAD },
-      }),
-      this.prisma.contactInquiry.count(),
-      this.prisma.mediaAsset.aggregate({
-        _count: { _all: true },
-        _sum: { sizeBytes: true },
-      }),
-      this.prisma.newsArticle.aggregate({ _sum: { viewsCount: true } }),
-      this.prisma.contactInquiry.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      this.prisma.bkkApplication.findMany({
-        include: {
-          job: { select: { id: true, title: true, companyName: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      this.prisma.auditLog.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-      }),
-      this.prisma.analyticsEventDaily.findMany({
-        orderBy: { eventDate: 'desc' },
-        take: 35,
-      }),
-    ]);
-
-    const mediaCount = mediaAgg._count._all;
-    const totalMediaBytes = mediaAgg._sum.sizeBytes ?? 0;
-
-    const draftOrPausedCount =
-      Math.max(0, announcementsTotal - announcementsCount) +
-      Math.max(0, achievementsTotal - achievementsCount) +
-      Math.max(0, newsTotal - newsCount) +
-      Math.max(0, jobsTotal - openJobsCount);
-
-    const pendingReviewCount =
-      unreadInquiriesCount + newApplicationsCount + draftOrPausedCount;
-
-    const publikasiTotal = announcementsCount + achievementsCount + newsCount;
-    const karierTotal = openJobsCount + partnersCount + projectsCount;
-    const profilTotal =
-      programsCount +
-      teachersCount +
-      facilitiesCount +
-      extracurricularsCount +
-      galleriesCount +
-      testimonialsCount +
-      faqsCount;
-
-    const moduleTotalAll =
-      pendingReviewCount + publikasiTotal + karierTotal + profilTotal;
-    const activeReadyRatio =
-      moduleTotalAll > 0
-        ? Math.round(
-            ((publikasiTotal + karierTotal + profilTotal) / moduleTotalAll) *
-              100,
-          )
-        : 100;
-
-    const dailyMap = new Map<
-      string,
-      {
-        date: string;
-        pageViews: number;
-        newsReads: number;
-        bkkViews: number;
-        spmbClicks: number;
+    return this.cache.getOrSet('admin:dashboard:stats', 15_000, async () => {
+      interface ScalarKpiRow {
+        announcementsCount: bigint | number;
+        announcementsTotal: bigint | number;
+        achievementsCount: bigint | number;
+        achievementsTotal: bigint | number;
+        newsCount: bigint | number;
+        newsTotal: bigint | number;
+        totalNewsViews: bigint | number | Prisma.Decimal;
+        programsCount: bigint | number;
+        projectsCount: bigint | number;
+        openJobsCount: bigint | number;
+        jobsTotal: bigint | number;
+        totalApplicationsCount: bigint | number;
+        newApplicationsCount: bigint | number;
+        teachersCount: bigint | number;
+        facilitiesCount: bigint | number;
+        extracurricularsCount: bigint | number;
+        galleriesCount: bigint | number;
+        partnersCount: bigint | number;
+        testimonialsCount: bigint | number;
+        faqsCount: bigint | number;
+        unreadInquiriesCount: bigint | number;
+        totalInquiriesCount: bigint | number;
+        mediaCount: bigint | number;
+        totalMediaBytes: bigint | number | Prisma.Decimal;
       }
-    >();
-    for (let offset = 6; offset >= 0; offset--) {
-      const dt = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
-      const d = dt.toISOString().slice(0, 10);
-      dailyMap.set(d, {
-        date: d,
-        pageViews: 0,
-        newsReads: 0,
-        bkkViews: 0,
-        spmbClicks: 0,
-      });
-    }
-    for (const row of analyticsRows) {
-      const entry = dailyMap.get(row.eventDate);
-      if (!entry) continue;
-      if (row.metricKey === 'page_views') entry.pageViews = row.count;
-      if (row.metricKey === 'news_reads') entry.newsReads = row.count;
-      if (row.metricKey === 'bkk_views') entry.bkkViews = row.count;
-      if (row.metricKey === 'spmb_clicks') entry.spmbClicks = row.count;
-    }
 
-    const totalPublishedEntities =
-      announcementsCount +
-      achievementsCount +
-      newsCount +
-      projectsCount +
-      openJobsCount +
-      teachersCount +
-      facilitiesCount +
-      extracurricularsCount +
-      galleriesCount +
-      partnersCount +
-      testimonialsCount +
-      faqsCount;
+      const [
+        kpiRows,
+        recentInquiries,
+        recentApplications,
+        recentAuditLogs,
+        analyticsRows,
+      ] = await Promise.all([
+        this.prisma.$queryRaw<ScalarKpiRow[]>`
+          SELECT
+            (SELECT COUNT(*) FROM announcements WHERE status = 'PUBLISHED') AS announcementsCount,
+            (SELECT COUNT(*) FROM announcements) AS announcementsTotal,
+            (SELECT COUNT(*) FROM achievements WHERE status = 'PUBLISHED') AS achievementsCount,
+            (SELECT COUNT(*) FROM achievements) AS achievementsTotal,
+            (SELECT COUNT(*) FROM news_articles WHERE status = 'PUBLISHED') AS newsCount,
+            (SELECT COUNT(*) FROM news_articles) AS newsTotal,
+            (SELECT COALESCE(SUM(views_count), 0) FROM news_articles) AS totalNewsViews,
+            (SELECT COUNT(*) FROM programs WHERE is_active = 1) AS programsCount,
+            (SELECT COUNT(*) FROM program_projects) AS projectsCount,
+            (SELECT COUNT(*) FROM bkk_jobs WHERE status = 'OPEN') AS openJobsCount,
+            (SELECT COUNT(*) FROM bkk_jobs) AS jobsTotal,
+            (SELECT COUNT(*) FROM bkk_applications) AS totalApplicationsCount,
+            (SELECT COUNT(*) FROM bkk_applications WHERE status = 'NEW') AS newApplicationsCount,
+            (SELECT COUNT(*) FROM teachers_staff WHERE is_active = 1) AS teachersCount,
+            (SELECT COUNT(*) FROM facilities WHERE is_active = 1) AS facilitiesCount,
+            (SELECT COUNT(*) FROM extracurriculars WHERE is_active = 1) AS extracurricularsCount,
+            (SELECT COUNT(*) FROM gallery_items) AS galleriesCount,
+            (SELECT COUNT(*) FROM industry_partners WHERE is_featured = 1) AS partnersCount,
+            (SELECT COUNT(*) FROM testimonials WHERE is_active = 1) AS testimonialsCount,
+            (SELECT COUNT(*) FROM faqs WHERE is_active = 1) AS faqsCount,
+            (SELECT COUNT(*) FROM contact_inquiries WHERE status = 'UNREAD') AS unreadInquiriesCount,
+            (SELECT COUNT(*) FROM contact_inquiries) AS totalInquiriesCount,
+            (SELECT COUNT(*) FROM media_assets) AS mediaCount,
+            (SELECT COALESCE(SUM(size_bytes), 0) FROM media_assets) AS totalMediaBytes
+        `,
+        this.prisma.contactInquiry.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+        this.prisma.bkkApplication.findMany({
+          include: {
+            job: { select: { id: true, title: true, companyName: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+        this.prisma.auditLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+        }),
+        this.prisma.analyticsEventDaily.findMany({
+          orderBy: { eventDate: 'desc' },
+          take: 35,
+        }),
+      ]);
 
-    return {
-      kpis: {
-        totalPublishedEntities,
-        announcementsCount,
-        achievementsCount,
-        newsCount,
-        programsCount,
-        projectsCount,
-        openJobsCount,
-        totalApplicationsCount,
-        newApplicationsCount,
-        teachersCount,
-        facilitiesCount,
-        extracurricularsCount,
-        galleriesCount,
-        partnersCount,
-        testimonialsCount,
-        faqsCount,
-        unreadInquiriesCount,
-        totalInquiriesCount,
-        mediaCount,
-        totalMediaBytes,
-        pendingReviewCount,
-        draftOrPausedCount,
-        moduleReadinessPct: activeReadyRatio,
-        totalNewsViews: newsViewsAgg._sum.viewsCount ?? 0,
-      },
-      moduleReadiness: {
-        readinessPct: activeReadyRatio,
-        totalEntities: moduleTotalAll,
-        segments: [
-          {
-            key: 'perhatian',
-            label: 'Perlu Tindak Lanjut',
-            count: pendingReviewCount,
-          },
-          {
-            key: 'publikasi',
-            label: 'Publikasi Aktif',
-            count: publikasiTotal,
-          },
-          {
-            key: 'karier',
-            label: 'BKK & Industri',
-            count: karierTotal,
-          },
-          {
-            key: 'profil',
-            label: 'Profil & Akademik',
-            count: profilTotal,
-          },
-        ],
-      },
-      dailyAnalytics: Array.from(dailyMap.values()),
-      recentInquiries,
-      recentApplications,
-      recentAuditLogs,
-    };
+      const raw = kpiRows[0];
+      const announcementsCount = Number(raw?.announcementsCount ?? 0);
+      const announcementsTotal = Number(raw?.announcementsTotal ?? 0);
+      const achievementsCount = Number(raw?.achievementsCount ?? 0);
+      const achievementsTotal = Number(raw?.achievementsTotal ?? 0);
+      const newsCount = Number(raw?.newsCount ?? 0);
+      const newsTotal = Number(raw?.newsTotal ?? 0);
+      const totalNewsViews = Number(raw?.totalNewsViews ?? 0);
+      const programsCount = Number(raw?.programsCount ?? 0);
+      const projectsCount = Number(raw?.projectsCount ?? 0);
+      const openJobsCount = Number(raw?.openJobsCount ?? 0);
+      const jobsTotal = Number(raw?.jobsTotal ?? 0);
+      const totalApplicationsCount = Number(raw?.totalApplicationsCount ?? 0);
+      const newApplicationsCount = Number(raw?.newApplicationsCount ?? 0);
+      const teachersCount = Number(raw?.teachersCount ?? 0);
+      const facilitiesCount = Number(raw?.facilitiesCount ?? 0);
+      const extracurricularsCount = Number(raw?.extracurricularsCount ?? 0);
+      const galleriesCount = Number(raw?.galleriesCount ?? 0);
+      const partnersCount = Number(raw?.partnersCount ?? 0);
+      const testimonialsCount = Number(raw?.testimonialsCount ?? 0);
+      const faqsCount = Number(raw?.faqsCount ?? 0);
+      const unreadInquiriesCount = Number(raw?.unreadInquiriesCount ?? 0);
+      const totalInquiriesCount = Number(raw?.totalInquiriesCount ?? 0);
+      const mediaCount = Number(raw?.mediaCount ?? 0);
+      const totalMediaBytes = Number(raw?.totalMediaBytes ?? 0);
+
+      const draftOrPausedCount =
+        Math.max(0, announcementsTotal - announcementsCount) +
+        Math.max(0, achievementsTotal - achievementsCount) +
+        Math.max(0, newsTotal - newsCount) +
+        Math.max(0, jobsTotal - openJobsCount);
+
+      const pendingReviewCount =
+        unreadInquiriesCount + newApplicationsCount + draftOrPausedCount;
+
+      const publikasiTotal = announcementsCount + achievementsCount + newsCount;
+      const karierTotal = openJobsCount + partnersCount + projectsCount;
+      const profilTotal =
+        programsCount +
+        teachersCount +
+        facilitiesCount +
+        extracurricularsCount +
+        galleriesCount +
+        testimonialsCount +
+        faqsCount;
+
+      const moduleTotalAll =
+        pendingReviewCount + publikasiTotal + karierTotal + profilTotal;
+      const activeReadyRatio =
+        moduleTotalAll > 0
+          ? Math.round(
+              ((publikasiTotal + karierTotal + profilTotal) / moduleTotalAll) *
+                100,
+            )
+          : 100;
+
+      const dailyMap = new Map<
+        string,
+        {
+          date: string;
+          pageViews: number;
+          newsReads: number;
+          bkkViews: number;
+          spmbClicks: number;
+        }
+      >();
+      for (let offset = 6; offset >= 0; offset--) {
+        const dt = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+        const d = dt.toISOString().slice(0, 10);
+        dailyMap.set(d, {
+          date: d,
+          pageViews: 0,
+          newsReads: 0,
+          bkkViews: 0,
+          spmbClicks: 0,
+        });
+      }
+      for (const row of analyticsRows) {
+        const entry = dailyMap.get(row.eventDate);
+        if (!entry) continue;
+        if (row.metricKey === 'page_views') entry.pageViews = row.count;
+        if (row.metricKey === 'news_reads') entry.newsReads = row.count;
+        if (row.metricKey === 'bkk_views') entry.bkkViews = row.count;
+        if (row.metricKey === 'spmb_clicks') entry.spmbClicks = row.count;
+      }
+
+      const totalPublishedEntities =
+        announcementsCount +
+        achievementsCount +
+        newsCount +
+        projectsCount +
+        openJobsCount +
+        teachersCount +
+        facilitiesCount +
+        extracurricularsCount +
+        galleriesCount +
+        partnersCount +
+        testimonialsCount +
+        faqsCount;
+
+      return {
+        kpis: {
+          totalPublishedEntities,
+          announcementsCount,
+          achievementsCount,
+          newsCount,
+          programsCount,
+          projectsCount,
+          openJobsCount,
+          totalApplicationsCount,
+          newApplicationsCount,
+          teachersCount,
+          facilitiesCount,
+          extracurricularsCount,
+          galleriesCount,
+          partnersCount,
+          testimonialsCount,
+          faqsCount,
+          unreadInquiriesCount,
+          totalInquiriesCount,
+          mediaCount,
+          totalMediaBytes,
+          pendingReviewCount,
+          draftOrPausedCount,
+          moduleReadinessPct: activeReadyRatio,
+          totalNewsViews,
+        },
+        moduleReadiness: {
+          readinessPct: activeReadyRatio,
+          totalEntities: moduleTotalAll,
+          segments: [
+            {
+              key: 'perhatian',
+              label: 'Perlu Tindak Lanjut',
+              count: pendingReviewCount,
+            },
+            {
+              key: 'publikasi',
+              label: 'Publikasi Aktif',
+              count: publikasiTotal,
+            },
+            {
+              key: 'karier',
+              label: 'BKK & Industri',
+              count: karierTotal,
+            },
+            {
+              key: 'profil',
+              label: 'Profil & Akademik',
+              count: profilTotal,
+            },
+          ],
+        },
+        dailyAnalytics: Array.from(dailyMap.values()),
+        recentInquiries,
+        recentApplications,
+        recentAuditLogs,
+      };
+    });
   }
 
   // ==================== 1. ANNOUNCEMENTS ====================

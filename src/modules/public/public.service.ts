@@ -89,7 +89,7 @@ export class PublicService {
         this.prisma.facility.findMany({
           where: { isActive: true, showOnHome: true },
           orderBy: { sortOrder: 'asc' },
-          take: 6,
+          take: 8,
         }),
         this.prisma.industryPartner.findMany({
           where: { isFeatured: true },
@@ -689,6 +689,8 @@ export class PublicService {
       },
     });
 
+    this.cache.invalidatePrefix('admin:');
+
     return {
       submitted: true,
       applicationId: created.id,
@@ -920,6 +922,8 @@ export class PublicService {
         ipAddress: ipAddress?.slice(0, 64) ?? null,
       },
     });
+
+    this.cache.invalidatePrefix('admin:');
 
     return {
       submitted: true,

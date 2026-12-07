@@ -63,7 +63,7 @@ flowchart TB
 ### 1. Kebijakan Password & Lockout (`AuthService`)
 | Parameter | Nilai Terimplementasi | Keterangan |
 | :--- | :--- | :--- |
-| **Algoritma Hash** | `argon2id` | `memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`. Digunakan untuk password user dan hash token refresh di `AdminSession`. |
+| **Algoritma Hash** | `argon2id` + `sha256` | `argon2id` (`memoryCost: 19456`, `timeCost: 2`) untuk kata sandi user; `sha256` waktu-konstan (`timingSafeEqual`, kompatibel mundur dengan `$argon2`) untuk refresh token acak 320-bit di `AdminSession` agar login & refresh cepat di shared VM. |
 | **Access Token JWT** | `20m` (default) | Disertakan via header `Authorization: Bearer <token>`. Payload berisi `sub`, `email`, `role`. |
 | **Refresh Token Cookie** | `marhas_rt` (masa berlaku `7 hari`) | `httpOnly: true`, path `/`. Saat `NODE_ENV=production`: `secure: true` dan `sameSite: 'none'`; di dev lokal `sameSite: 'lax'`. |
 | **Brute-Force Lockout** | Maks **5 percobaan gagal** -> kunci **15 menit** | Mengisi kolom `failedLoginCount` & `lockedUntil` pada `User`, sekaligus mencatat `AUTH_LOGIN_FAILED` ke `AuditLog`. |

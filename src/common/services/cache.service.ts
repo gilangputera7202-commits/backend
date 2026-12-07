@@ -38,5 +38,6 @@ export class AppCacheService {
 
   invalidateAllPublic(): void {
     this.invalidatePrefix('public:');
+    this.invalidatePrefix('admin:');
   }
 }
